@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 – 29 november 2026
+- **58 oefeningen** zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger (FM 7-22: Preparation Drill, Conditioning Drills 1–3, 4 for the Core, Hip Stability Drill, ACFT) en de mariniers. Zes groepen: duwen, benen, core, rug, conditie en stabiliteit.
+- **Afwisseling:** vier dagtypes die rouleren (A duwen en core, B benen en conditie, C rug, core en stabiliteit, D drill-dag). Oefeningen uit de laatste twee trainingen komen niet terug; push-up, squat en plank keren als anker geregeld terug.
+- **Wisselen:** in het Training-tabblad en tijdens de training kun je een oefening wisselen voor een andere uit dezelfde groep.
+- **Stokfiguren:** voor elke oefening een geanimeerde stokfiguur, met één skelet en vaste verhoudingen (gegenereerd door `tools/figures_gen.py`).
+- **Metingen:** in Instellingen een overzicht van je metingen, waarin je foute metingen kunt verbergen. Sensorwaarden die meer dan 25% afwijken van je recente metingen worden als "afwijkend" gemarkeerd en tellen pas mee na goedkeuring.
+- Doelen en niveaus schalen per oefening mee; je oude trainingen blijven gewoon zichtbaar.
+
 ## 0.2.3 – 29 november 2026
 - Het getal bij gewicht en vet is nu de meest recente losse meting, niet het gemiddelde van die dag.
 - Nieuw controle-adres `/api/metingen?type=bodyfat` (of `weight`): alle losse metingen van de laatste 14 dagen met tijd en bron.

@@ -12,6 +12,9 @@ import health
 import notify
 
 KINDS = ("weight", "bodyfat")
+OUTLIER = 0.25
+INSERT_STATUS = ("INSERT OR IGNORE INTO measurements(type, ts, day, value, source, status, added) "
+                 "VALUES(?, ?, ?, ?, ?, ?, ?)")
 POLL_S = 300
 BACKFILL_DAYS = 10  # standaard bewaart Home Assistant 10 dagen historie
 
@@ -118,8 +121,18 @@ class SensorSync(threading.Thread):
             if self.store.one("SELECT 1 FROM measurements WHERE type = ? AND day = ? AND ABS(value - ?) < 0.001",
                               (kind, r[2], r[3])):
                 continue
-            out.append(r)
-        return self.store.executemany(health.INSERT, out) if out else 0
+            out.append(r + (self._status(kind, r[3]), dt.datetime.now().replace(microsecond=0).isoformat()))
+        return self.store.executemany(INSERT_STATUS, out) if out else 0
+
+    def _status(self, kind, value):
+        """'afwijkend' als de waarde meer dan 25% afwijkt van het midden van de laatste 30 dagen."""
+        since = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+        vals = sorted(r["value"] for r in self.store.query(
+            "SELECT value FROM measurements WHERE type = ? AND status = 'ok' AND day >= ?", (kind, since)))
+        if len(vals) < 2:
+            return "ok"
+        mid = vals[len(vals) // 2]
+        return "afwijkend" if mid and abs(value - mid) / mid > OUTLIER else "ok"
 
     def sync(self, backfill=False):
         """Leest de gekozen sensoren uit. Met backfill ook de historie van de afgelopen dagen."""

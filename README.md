@@ -22,14 +22,17 @@ fit/
   app/
     main.py        HTTP-server en API (poort 8100)
     storage.py     SQLite in /data/fit.db
-    program.py     oefeningen en niveaus 1–6
+    program.py     58 oefeningen, dagtypes en niveaus 1–6
     training.py    trainingen, streak, niveauvoorstel
     health.py      Apple Gezondheid: import van de export
     hasensors.py   gewicht en vet uit de Companion-app-sensoren
     insight.py     reeksen voor de grafieken
     notify.py      pushmeldingen en dagelijkse herinnering
     demo.py        demomodus (aparte demo.db)
-    static/        frontend (vanilla JS), manifest, iconen, media/
+    static/        frontend (vanilla JS), figures-data.js, manifest, iconen, media/
+tools/
+  figures_gen.py   genereert de stokfiguren (fit/app/static/figures-data.js)
+  figures_sheet.py contactsheet om de figuren te controleren
 ```
 
 ## Lokaal draaien (op de Mac)

@@ -71,9 +71,10 @@
       <text x="52" y="70" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="10" font-weight="700" letter-spacing="1" fill="#A3A9BC">DEZE WEEK</text></svg>`;
   }
 
-  const setsText = (ex) => ex.kind === 'time'
+  const setsText = (ex) => (ex.kind === 'time'
     ? (ex.sets > 1 ? `${ex.sets} × ${ex.target} s` : `${ex.target} s`)
-    : `${ex.sets} × ${ex.target}`;
+    : `${ex.sets} × ${ex.target}`) + (ex.per_side ? ' p.k.' : '');
+  const ICON_SWAP = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M7 4L3 8l4 4M3 8h13a4 4 0 0 1 4 4M17 20l4-4-4-4M21 16H8a4 4 0 0 1-4-4"/></svg>';
 
   function greeting() {
     const h = new Date().getHours();
@@ -133,8 +134,8 @@
         </div>
       </section>
       <section class="card">
-        <div class="between"><div class="eyebrow">Training</div>
-          <span class="pill">${d.trained_today ? 'GEDAAN ✓' : `${p.minutes} MIN · NIVEAU ${p.level}`}</span></div>
+        <div class="between"><div class="eyebrow">${esc(p.day_name)}</div>
+          <span class="pill">${d.trained_today ? 'GEDAAN ✓' : `${p.minutes} MIN · NIV. ${p.level}`}</span></div>
         <div class="list" style="margin-top:10px">${list}</div>
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Nog een training' : 'Start training'}</button>
       </section>
@@ -148,25 +149,34 @@
     const levels = d.levels.map((l) => `
       <button class="item" data-level="${l.level}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line-2);cursor:pointer;align-items:center">
         <span class="num" style="font-size:24px;width:26px;color:${l.level === d.plan.level ? ACCENT : 'var(--muted)'}">${l.level}</span>
-        <span style="flex:1"><span style="display:block">${esc(l.describe)}</span><span class="small muted">${l.minutes} min</span></span>
+        <span style="flex:1"><span style="display:block">${esc(l.describe)}</span></span>
         ${l.level === d.plan.level ? '<span class="pill">HUIDIG</span>' : ''}
       </button>`).join('');
     const recent = d.recent.length ? d.recent.map((r) => {
       const dt = parseDay(r.day);
-      return `<div class="item"><span class="grow">${DAYS[dt.getDay()].toLowerCase()} ${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
-        <span class="val">niv. ${r.level} · ${r.reps} herh. · ${mmss(r.duration_s || 0)}</span><span style="width:20px;text-align:right" class="${r.met ? 'accent' : 'muted'}">${r.met ? '✓' : '·'}</span></div>`;
+      return `<div class="item"><span class="grow">${DAYS[dt.getDay()].toLowerCase()} ${dt.getDate()} ${MONTHS[dt.getMonth()]}<span class="small muted" style="display:block">${esc(r.day_name || 'niveau ' + r.level)}</span></span>
+        <span class="val">${r.reps} herh. · ${mmss(r.duration_s || 0)}</span><span style="width:20px;text-align:right" class="${r.met ? 'accent' : 'muted'}">${r.met ? '✓' : '·'}</span></div>`;
     }).join('') : '<p class="muted small">Nog geen trainingen.</p>';
 
     view.innerHTML = `
       <header><div class="eyebrow">Programma</div><h1 class="h1">Training</h1></header>
       <section class="card">
-        <div class="between"><div class="eyebrow">Niveau ${d.plan.level} · vandaag</div><span class="pill">${d.plan.minutes} MIN</span></div>
-        <div class="list" style="margin-top:10px">${d.plan.exercises.map((ex, i) => `<div class="item"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="grow">${esc(ex.name)}</span><span class="val">${setsText(ex)}</span></div>`).join('')}</div>
+        <div class="between"><div class="eyebrow">${esc(d.plan.day_name)}</div><span class="pill">${d.plan.minutes} MIN · NIV. ${d.plan.level}</span></div>
+        <p class="small muted" style="margin:6px 0 0">Tik op ⇄ om een oefening te wisselen voor een andere uit dezelfde groep.</p>
+        <div class="list" style="margin-top:6px">${d.plan.exercises.map((ex, i) => `<div class="item" style="align-items:center"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="grow">${esc(ex.name)}<span class="small muted" style="display:block">${esc(d.groups[ex.group] || '')}</span></span><span class="val">${setsText(ex)}</span><button class="icon-btn" data-swap="${i}" aria-label="Wissel ${esc(ex.name)}" style="width:36px;height:36px;border-radius:11px">${ICON_SWAP}</button></div>`).join('')}</div>
         <button class="btn" id="start" style="margin-top:12px">Start training</button>
+      </section>
+      <section class="card soft"><div class="eyebrow">Alle oefeningen</div>
+        <p class="small muted" style="margin:6px 0 8px">${Object.values(d.library).reduce((a, l) => a + l.length, 0)} oefeningen zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger en de mariniers.</p>
+        ${Object.entries(d.library).map(([g, list]) => `<details style="border-top:1px solid var(--line-2);padding:8px 0"><summary style="cursor:pointer">${esc(d.groups[g])} <span class="muted small">(${list.length})</span></summary>
+          <div class="list" style="margin-top:6px">${list.map((e) => `<div class="item"><span class="grow">${esc(e.name)}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span></div>`).join('')}</div></details>`).join('')}
       </section>
       <section class="card soft"><div class="eyebrow">Niveaus</div><p class="small muted" style="margin:6px 0 4px">Tik om van niveau te wisselen.</p>${levels}</section>
       <section class="card soft"><div class="eyebrow">Laatste trainingen</div><div class="list" style="margin-top:8px">${recent}</div></section>`;
     $('#start').onclick = startWorkout;
+    view.querySelectorAll('[data-swap]').forEach((b) => {
+      b.onclick = async () => { try { await api('api/training/wissel', { index: +b.dataset.swap }); renderTraining(); } catch (e) { toast(e.message); } };
+    });
     view.querySelectorAll('[data-level]').forEach((b) => {
       b.onclick = async () => { await api('api/niveau', { level: +b.dataset.level }); toast(`Niveau ${b.dataset.level} gekozen`); renderTraining(); };
     });
@@ -196,7 +206,9 @@
       }).join('');
     }
     const cells = d.consistency.cells.map((c) => `<div style="border-radius:5px;background:${c === null ? 'transparent' : c ? ACCENT : 'rgba(255,255,255,0.08)'}"></div>`).join('');
-    const ex = d.exercises, sr = ex.series[insightExercise];
+    const ex = d.exercises;
+    if (!ex.series[insightExercise]) insightExercise = Object.keys(ex.series)[0] || '';
+    const sr = ex.series[insightExercise] || Array(ex.weeks).fill(null);
     const max = Math.max(1, ...sr.filter((v) => v != null));
     const bars = sr.map((v, i) => `
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%">
@@ -299,6 +311,14 @@
             ${ICON.upload} Export uploaden (.zip)<input type="file" id="imp-file" accept=".zip,application/zip" hidden></label>
         </div>
       </section>
+
+      <div class="eyebrow" style="margin-top:10px">Metingen</div>
+      <section class="card" style="padding:14px 18px">
+        <div class="between"><div class="small muted">Laatste 30 dagen. Verberg een foute meting; die telt dan niet meer mee.</div></div>
+        <div class="seg" role="group" aria-label="Soort meting" style="margin-top:10px;width:max-content">
+          <button data-mt="bodyfat" class="on">Vet</button><button data-mt="weight">Gewicht</button></div>
+        <div id="meas" class="list" style="margin-top:8px"><p class="small muted">Laden…</p></div>
+      </section>
       <p class="small muted" style="text-align:center;font-size:12px">Fit ${esc(d.version)}</p>`;
 
     const save = async (patch) => { try { await api('api/instellingen', patch); toast('Opgeslagen'); } catch (e) { toast(e.message); } };
@@ -317,6 +337,37 @@
     };
     $('#imp-file').onchange = (e) => e.target.files[0] && upload(e.target.files[0]);
     if (d.import && ['uploading', 'parsing'].includes(d.import.state)) pollImport();
+    view.querySelectorAll('[data-mt]').forEach((btn) => {
+      btn.onclick = () => {
+        view.querySelectorAll('[data-mt]').forEach((x) => x.classList.toggle('on', x === btn));
+        loadMeasurements(btn.dataset.mt);
+      };
+    });
+    loadMeasurements('bodyfat');
+  }
+
+  async function loadMeasurements(type) {
+    const box = $('#meas');
+    if (!box) return;
+    const unit = type === 'weight' ? ' kg' : ' %';
+    let d;
+    try { d = await api(`api/metingen?type=${type}&dagen=30`); } catch (e) { box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
+    if (!d.metingen.length) { box.innerHTML = '<p class="small muted">Geen metingen in de laatste 30 dagen.</p>'; return; }
+    const label = { ok: '', afwijkend: '<span class="pill" style="background:rgba(255,170,60,.15);color:#FFB347">AFWIJKEND</span>', verborgen: '<span class="pill grey">VERBORGEN</span>' };
+    box.innerHTML = d.metingen.map((m, i) => `
+      <div class="item" style="align-items:center${m.status !== 'ok' ? ';opacity:.75' : ''}">
+        <span class="grow"><span class="num" style="font-size:20px${m.status === 'verborgen' ? ';text-decoration:line-through' : ''}">${nl(m.value)}${unit}</span>
+          <span class="small muted" style="display:block">${esc(m.tijd)} · ${m.source === 'sensor' ? 'sensor' : 'import'}</span></span>
+        ${label[m.status] || ''}
+        <button class="chip" data-mi="${i}" data-to="${m.status === 'ok' ? 'verborgen' : 'ok'}" style="height:32px;padding:0 12px">${m.status === 'ok' ? 'Verberg' : m.status === 'afwijkend' ? 'Goedkeuren' : 'Herstel'}</button>
+      </div>`).join('');
+    box.querySelectorAll('[data-mi]').forEach((b) => {
+      b.onclick = async () => {
+        const m = d.metingen[+b.dataset.mi];
+        try { await api('api/metingen/status', { type, ts: m.ts, value: m.value, status: b.dataset.to }); loadMeasurements(type); toast('Bijgewerkt'); }
+        catch (e) { toast(e.message); }
+      };
+    });
   }
 
   function showProgress(frac, text) {
@@ -429,12 +480,12 @@
     view.innerHTML = `${topBar()}
       <div style="margin-top:6px">
         <div class="eyebrow accent" style="font-size:16px">Set ${flow.s} van ${ex.sets}</div>
-        <h1 class="h1" style="font-size:56px;line-height:.95;margin:2px 0 0">${esc(ex.name)}</h1>
+        <h1 class="h1" style="font-size:${ex.name.length > 16 ? 38 : ex.name.length > 11 ? 46 : 56}px;line-height:.95;margin:2px 0 0">${esc(ex.name)}</h1>
         <p class="muted" style="font-size:15px;line-height:1.45;margin:8px 0 0">${esc(ex.tip)}</p>
       </div>
       <div class="figure">${media}</div>
       <section class="card" style="text-align:center;padding:20px">
-        <div class="eyebrow" style="font-size:13px">${isTime ? `Tijd · doel ${ex.target} s` : `Herhalingen · doel ${ex.target}`}</div>
+        <div class="eyebrow" style="font-size:13px">${isTime ? `Tijd · doel ${ex.target} s` : `Herhalingen · doel ${ex.target}`}${ex.per_side ? ' per kant' : ''}</div>
         ${isTime
           ? `<div class="num" id="val" style="font-size:96px;line-height:1;margin-top:8px">${mmss(ex.target)}</div>`
           : `<div class="counter"><button id="dec" aria-label="Eén minder">${ICON.minus}</button><div class="num" id="val">${value}</div><button id="inc" aria-label="Eén meer">${ICON.plus}</button></div>`}
@@ -442,7 +493,10 @@
       </section>
       <div class="flow-bottom">
         <button class="btn big" id="main">${isTime ? 'Start timer' : 'Set klaar'}</button>
-        <button class="link" id="skip">Oefening overslaan</button>
+        <div class="row" style="gap:4px">
+          ${flow.s === 1 && !doneHere.length ? `<button class="link" id="swap">${ICON_SWAP} Wissel</button><span class="muted">·</span>` : ''}
+          <button class="link" id="skip">Overslaan</button>
+        </div>
       </div>`;
     bindTop();
     flow.tick = setInterval(updateElapsed, 1000);
@@ -472,6 +526,14 @@
       };
     }
     $('#skip').onclick = () => { flow.i += 1; flow.s = 1; next(true); };
+    const sw = $('#swap');
+    if (sw) sw.onclick = async () => {
+      try {
+        const plan = await api('api/training/wissel', { index: flow.i });
+        flow.plan.exercises[flow.i] = plan.exercises[flow.i];
+        renderWork();
+      } catch (e) { toast(e.message); }
+    };
   }
 
   async function completeSet(ex, value) {

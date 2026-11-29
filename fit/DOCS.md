@@ -1,5 +1,16 @@
 # Fit
 
+## Oefeningen en afwisseling
+De app kiest elke dag 6 oefeningen uit een bibliotheek van 58 oefeningen zonder hulpmiddelen:
+- **Dagtypes:** ze rouleren in de volgorde A → B → C → A → B → D.
+  - A = duwen en core
+  - B = benen en conditie
+  - C = rug, core en stabiliteit
+  - D = een vaste militaire drill, 2 rondes
+- **Moeilijkheid:** je niveau (1–6) bepaalt welke moeilijkheid meedoet en hoe hoog de doelen zijn.
+- **Geen herhaling:** oefeningen uit je laatste twee trainingen worden overgeslagen.
+- **Wisselen:** past een oefening even niet, tik dan op ⇄ (Training) of op **Wissel** (tijdens de training).
+
 ## Gebruik
 - **Vandaag:** je streak, je weekdoel en de training van vandaag. Tik op **Start training**.
 - **Training:** het programma en de niveaus, met je laatste trainingen. Tik op een niveau om te wisselen.
@@ -26,14 +37,13 @@ Fit leest de sensoren elke 5 minuten uit en bewaart elke nieuwe meting. Bij het 
 ## Meldingen
 De herinnering gaat via de Home Assistant Companion-app (`notify.mobile_app_*`). Kies het apparaat in Instellingen en stuur een testmelding om te controleren of het werkt. Je krijgt alleen een melding als je die dag nog niet getraind hebt.
 
-## Video's per oefening
-Zet een MP4 in `app/static/media/` met de naam van de oefening. De app gebruikt dan de video in plaats van de stokfiguur. De bestandsnamen zijn:
-- `pushups.mp4`
-- `squats.mp4`
-- `plank.mp4`
-- `lunges.mp4`
-- `burpees.mp4`
-- `climbers.mp4`
+## Stokfiguren en video's
+Elke oefening heeft een geanimeerde stokfiguur. Die worden gegenereerd met `python3 tools/figures_gen.py`. Met `tools/figures_sheet.py` maak je een contactsheet om ze te controleren.
+
+Een MP4 in `app/static/media/<oefening>.mp4` (bijvoorbeeld `pushups.mp4`) vervangt de stokfiguur van die oefening.
+
+## Metingen controleren
+In **Instellingen → Metingen** zie je je metingen van de laatste 30 dagen. Je kunt een foute meting verbergen. Een sensorwaarde die sterk afwijkt (meer dan 25%) wordt als "afwijkend" gemarkeerd en telt pas mee nadat je hem goedkeurt.
 
 ## Opties
 - **`demo`:** gebruikt een aparte database met nepgegevens. Je echte data blijft onaangeroerd.

@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -73,8 +73,10 @@ class App:
     def api_training(self, q):
         t = self.training
         return {"plan": self.with_media(t.today_plan()), "recent": t.recent(14),
-                "levels": [{"level": n, "minutes": program.minutes(n, t.rest()), "describe": program.describe(n)}
-                           for n in sorted(program.LEVELS)]}
+                "levels": [{"level": n, "describe": program.describe(n)} for n in range(1, program.MAX_LEVEL + 1)],
+                "library": {g: [{"key": k, "name": e["name"], "level": e["level"]} for k, e in program.EXERCISES.items()
+                                if e["group"] == g] for g in program.GROUPS},
+                "groups": program.GROUPS}
 
     def api_insight(self, q):
         period = q.get("periode", ["jaar"])[0]
@@ -92,7 +94,7 @@ class App:
         return {
             "level": self.training.level(),
             "rest_s": self.training.rest(),
-            "minutes": program.minutes(self.training.level(), self.training.rest()),
+            "minutes": self.training.today_plan()["minutes"],
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
             "sensors": self.sensors.config(cands),
@@ -116,7 +118,19 @@ class App:
 
     # --- POST --------------------------------------------------------------
     def post_session_start(self, body):
-        return {"id": self.training.start(), "plan": self.with_media(self.training.today_plan())}
+        sid, plan = self.training.start()
+        return {"id": sid, "plan": self.with_media(plan)}
+
+    def post_swap(self, body):
+        return self.with_media(self.training.swap(body["index"]))
+
+    def post_measurement_status(self, body):
+        status = body.get("status")
+        if status not in ("ok", "verborgen"):
+            raise ValueError("ongeldige status")
+        n = self.store.execute("UPDATE measurements SET status = ? WHERE type = ? AND ts = ? AND ABS(value - ?) < 0.001",
+                               (status, body["type"], body["ts"], float(body["value"])))
+        return {"ok": True}
 
     def post_session_set(self, body):
         self.training.log_set(body["session_id"], body["exercise"], body["set_no"], body["value"])
@@ -180,6 +194,8 @@ POST_ROUTES = {
     "/api/training/start": "post_session_start",
     "/api/training/set": "post_session_set",
     "/api/training/klaar": "post_session_finish",
+    "/api/training/wissel": "post_swap",
+    "/api/metingen/status": "post_measurement_status",
     "/api/niveau": "post_level",
     "/api/instellingen": "post_settings",
     "/api/sensoren/bijwerken": "post_sensors_sync",

@@ -1,80 +1,208 @@
-"""Oefeningen en het programma met zes niveaus."""
+"""Oefeningenbibliotheek (58 oefeningen zonder hulpmiddelen) en het samenstellen van een training.
 
-EXERCISES = {
-    "pushups": {
-        "name": "Push-ups", "kind": "reps",
-        "tip": "Handen iets breder dan je schouders, lichaam in één lijn. Zak tot je borst bijna de grond raakt.",
-    },
-    "squats": {
-        "name": "Squats", "kind": "reps",
-        "tip": "Voeten op schouderbreedte. Zak tot je bovenbenen horizontaal zijn, knieën boven je tenen, borst omhoog.",
-    },
-    "plank": {
-        "name": "Plank", "kind": "time",
-        "tip": "Ellebogen onder je schouders, lichaam in één rechte lijn. Buik aanspannen en rustig blijven ademen.",
-    },
-    "lunges": {
-        "name": "Lunges", "kind": "reps",
-        "tip": "Stap naar voren en zak tot beide knieën 90 graden zijn. Wissel af; elke stap telt als één.",
-    },
-    "burpees": {
-        "name": "Burpees", "kind": "reps",
-        "tip": "Handen naar de grond, voeten naar achteren in een plank, terug, opstaan en een klein sprongetje.",
-    },
-    "climbers": {
-        "name": "Mountain climbers", "kind": "time",
-        "tip": "Vanuit een hoge plank: knieën afwisselend snel naar je borst. Heupen laag en stil houden.",
-    },
+Bronnen: US Army FM 7-22 / ATP 7-22.02 (Preparation Drill, Conditioning Drills 1-3, 4 for the Core,
+Hip Stability Drill, ACFT) en US Marine Corps-oefeningenlijsten, aangevuld met calisthenics-basis.
+
+Elke oefening heeft een groep, een moeilijkheid (1-5), een soort (herhalingen of tijd) en een
+basisdoel voor niveau 3. Het niveau (1-6) schaalt het doel en bepaalt welke moeilijkheden meedoen.
+"""
+import random
+
+# key: (naam, groep, moeilijkheid, soort, basisdoel, per_kant, uitleg)
+_LIB = {
+    # --- Duwen ---
+    "knee_pushup": ("Knie-push-up", "push", 1, "reps", 15, False, "Knieën op de grond, lichaam in één lijn van knie tot hoofd. Zak tot je borst bijna de grond raakt."),
+    "pushups": ("Push-up", "push", 2, "reps", 15, False, "Handen iets breder dan je schouders, lichaam in één lijn. Zak tot je borst bijna de grond raakt."),
+    "wide_pushup": ("Brede push-up", "push", 2, "reps", 12, False, "Handen ruim buiten schouderbreedte. Meer borst, minder triceps."),
+    "plank_pike": ("Plank naar pike", "push", 2, "reps", 10, False, "Vanuit hoge plank je heupen hoog duwen tot een omgekeerde V, en gecontroleerd terug."),
+    "shoulder_taps": ("Schoudertikken", "push", 2, "time", 30, False, "Hoge plank. Tik afwisselend met je hand je andere schouder aan, zonder met je heupen te draaien."),
+    "hand_release": ("Hand-release push-up", "push", 3, "reps", 10, False, "Zak helemaal tot de grond, til je handen kort op, en druk jezelf weer omhoog. Uit de ACFT."),
+    "diamond_pushup": ("Diamant-push-up", "push", 3, "reps", 10, False, "Handen dicht bij elkaar onder je borst, duimen en wijsvingers raken elkaar. Ellebogen langs je lichaam."),
+    "single_leg_pushup": ("Eenbenige push-up", "push", 3, "reps", 8, False, "Push-up met één been van de grond. Wissel elke herhaling van been. Uit Conditioning Drill 1."),
+    "pike_pushup": ("Pike push-up", "push", 3, "reps", 8, False, "Heupen hoog in een omgekeerde V. Buig je armen tot je hoofd bijna de grond raakt. Traint je schouders."),
+    "t_pushup": ("8-tels T-push-up", "push", 4, "reps", 8, False, "Push-up, en draai daarna in een zijplank met je arm recht omhoog. Wissel van kant. Uit Conditioning Drill 2."),
+    "spiderman_pushup": ("Spiderman push-up", "push", 4, "reps", 8, False, "Breng tijdens het zakken je knie naar je elleboog aan dezelfde kant. Wissel elke herhaling."),
+    "plyo_pushup": ("Plyo-push-up", "push", 5, "reps", 6, False, "Duw jezelf zo explosief omhoog dat je handen even loskomen. Land zacht met gebogen armen."),
+    # --- Benen en billen ---
+    "calf_raise": ("Kuitheffen", "legs", 1, "reps", 20, False, "Kom rustig op je tenen, houd even vast en zak gecontroleerd terug."),
+    "squats": ("Squat", "legs", 1, "reps", 20, False, "Voeten op schouderbreedte. Zak tot je bovenbenen horizontaal zijn, knieën boven je tenen, borst omhoog."),
+    "rear_lunge": ("Achterwaartse lunge", "legs", 1, "reps", 10, True, "Stap naar achteren en zak tot je achterste knie bijna de grond raakt. Uit de Preparation Drill."),
+    "bridge": ("Bruggetje", "legs", 1, "reps", 15, False, "Op je rug, knieën gebogen. Duw je heupen omhoog tot je lichaam een rechte lijn is. Uit 4 for the Core."),
+    "squat_bender": ("Squat bender", "legs", 2, "reps", 12, False, "Buig voorover met gestrekte benen, kom omhoog en zak door in een squat met je armen naar voren."),
+    "lunges": ("Voorwaartse lunge", "legs", 2, "reps", 10, True, "Stap naar voren en zak tot beide knieën 90 graden zijn. Duw jezelf terug."),
+    "lateral_lunge": ("Zijwaartse lunge", "legs", 2, "reps", 8, True, "Stap ruim opzij, buig dat been en houd het andere gestrekt. Duw terug naar het midden."),
+    "y_squat": ("Y-squat", "legs", 2, "reps", 12, False, "Squat met je armen in een Y boven je hoofd. Houd je borst omhoog. Uit Conditioning Drill 3."),
+    "wall_sit": ("Muurzit", "legs", 2, "time", 45, False, "Rug tegen de muur, zak tot je knieën 90 graden zijn en houd vast."),
+    "turn_lunge": ("Lunge met draai", "legs", 3, "reps", 8, True, "Lunge, en draai je bovenlichaam met gestrekte armen naar het voorste been. Uit Conditioning Drill 2."),
+    "sl_deadlift": ("Eenbenige deadlift", "legs", 3, "reps", 8, True, "Op één been: kantel voorover tot je lichaam en achterste been horizontaal zijn. Uit Conditioning Drill 3."),
+    "sl_bridge": ("Eenbenig bruggetje", "legs", 3, "reps", 10, True, "Bruggetje met één been gestrekt in de lucht. Houd je heupen recht."),
+    "power_jump": ("Squatsprong", "legs", 3, "reps", 10, False, "Zak in een halve squat en spring explosief omhoog. Land zacht door je knieën. Uit Conditioning Drill 1."),
+    "staggered_jump": ("Wisselsprong-squat", "legs", 4, "reps", 10, False, "Squat met één voet voor, spring en wissel in de lucht van voet. Uit Conditioning Drill 3."),
+    "frog_jump": ("Kikkersprongen", "legs", 4, "reps", 8, False, "Diepe squat, spring zo ver mogelijk naar voren en land weer in een squat. Spring daarna terug."),
+    # --- Core ---
+    "quadraplex": ("Quadraplex", "core", 1, "reps", 8, True, "Op handen en knieën: strek je arm en het andere been tegelijk en houd even vast. Uit 4 for the Core."),
+    "plank": ("Plank", "core", 2, "time", 45, False, "Ellebogen onder je schouders, lichaam in één rechte lijn. Buik aanspannen en rustig blijven ademen."),
+    "side_bridge": ("Zijplank", "core", 2, "time", 30, True, "Op je zij op één elleboog, lichaam in een rechte lijn. Halverwege van kant wisselen. Uit 4 for the Core."),
+    "bent_leg_raise": ("Gebogen beenheffen", "core", 2, "reps", 12, False, "Op je rug, knieën 90 graden gebogen. Til je benen tot je bovenbenen verticaal staan. Uit 4 for the Core."),
+    "flutter_kicks": ("Flutter kicks", "core", 2, "time", 30, False, "Op je rug, benen gestrekt net boven de grond. Trap snel en klein op en neer. Handen onder je billen."),
+    "bicycle": ("Fietsen op de rug", "core", 2, "reps", 20, False, "Handen achter je hoofd, breng je elleboog naar de andere knie terwijl je het andere been strekt."),
+    "body_twist": ("Romptwist", "core", 2, "reps", 12, False, "Op je rug, knieën omhoog. Laat je benen gecontroleerd naar links en rechts zakken. Uit de Preparation Drill."),
+    "climbers": ("Mountain climbers", "core", 2, "time", 30, False, "Vanuit een hoge plank: knieën afwisselend snel naar je borst. Heupen laag en stil houden."),
+    "tuck_twist": ("Leg tuck met twist", "core", 3, "reps", 12, False, "Zittend, steunend op je handen: trek je knieën naar je borst en strek ze weer. Uit Conditioning Drill 1."),
+    "hollow_hold": ("Hollow hold", "core", 3, "time", 30, False, "Op je rug: schouders en benen net los van de grond, onderrug in de grond gedrukt. Houd vast."),
+    "leg_levers": ("Beenheffen", "core", 3, "reps", 10, False, "Op je rug met gestrekte benen. Til ze tot verticaal en laat ze langzaam zakken tot net boven de grond."),
+    "v_up": ("V-up", "core", 4, "reps", 10, False, "Plat op je rug, kom tegelijk met bovenlichaam en benen omhoog en reik naar je tenen. Uit Conditioning Drill 1."),
+    # --- Rug en houding ---
+    "superman": ("Superman", "back", 1, "reps", 12, False, "Op je buik: til armen, borst en benen tegelijk een stukje op en houd even vast."),
+    "prone_row": ("Prone row", "back", 1, "reps", 12, False, "Op je buik, armen naar voren. Trek je ellebogen naar achteren en knijp je schouderbladen samen. Uit de Preparation Drill."),
+    "swimmer": ("Zwemmer", "back", 2, "time", 30, False, "Op je buik: til afwisselend je arm en het andere been op, alsof je zwemt. Uit Conditioning Drill 2."),
+    "ytw": ("Y-T-W", "back", 2, "reps", 8, False, "Op je buik: til je armen op in een Y, daarna een T en daarna een W. Dat is één ronde."),
+    "snow_angel": ("Omgekeerde sneeuwengel", "back", 2, "reps", 10, False, "Op je buik, armen net los van de grond. Beweeg ze langzaam van je heupen naar boven je hoofd en terug."),
+    # --- Conditie ---
+    "half_jacks": ("Halve jacks", "cardio", 1, "reps", 25, False, "Spring je voeten uit elkaar en breng je armen tot schouderhoogte. Uit Conditioning Drill 2."),
+    "jumping_jacks": ("Jumping jacks", "cardio", 1, "reps", 30, False, "Spring je voeten uit elkaar en klap je handen boven je hoofd. Terug en herhalen."),
+    "high_knees": ("Hoge knieën", "cardio", 2, "time", 30, False, "Ren op de plaats en breng je knieën tot heuphoogte. Armen bewegen mee."),
+    "straddle_run": ("Straddle run", "cardio", 2, "reps", 20, False, "Ren op de plaats met grote passen naar voren en achteren. Uit Conditioning Drill 3."),
+    "crab_walk": ("Krabloop", "cardio", 2, "time", 30, False, "Zittend op handen en voeten, heupen omhoog. Loop op handen en voeten naar voren en terug."),
+    "half_squat_laterals": ("Half-squat zijwaarts", "cardio", 3, "reps", 12, False, "Blijf in een halve squat en stap snel zijwaarts, heen en weer. Uit Conditioning Drill 3."),
+    "speed_skaters": ("Speed skaters", "cardio", 3, "reps", 16, False, "Spring zijwaarts op één been en zet het andere achter je, als een schaatser. Wissel van kant."),
+    "bear_crawl": ("Beerloop", "cardio", 3, "time", 30, False, "Op handen en voeten met je knieën net boven de grond. Kruip naar voren en achteren."),
+    "burpees": ("Burpee", "cardio", 3, "reps", 8, False, "Handen naar de grond, voeten naar achteren in een plank, terug, opstaan en een klein sprongetje."),
+    "tuck_jump": ("Tuck jump", "cardio", 4, "reps", 8, False, "Spring recht omhoog en trek je knieën naar je borst. Land zacht. Uit Conditioning Drill 3."),
+    "eight_count": ("8-tels body builder", "cardio", 4, "reps", 6, False, "Squat, plank, push-up, terug naar plank, squat en opstaan. Een klassieker van de mariniers."),
+    # --- Stabiliteit ---
+    "lateral_leg_raise": ("Zijwaarts beenheffen", "stability", 1, "reps", 10, True, "Op je zij op je elleboog. Til je bovenste been gestrekt op en laat het langzaam zakken. Uit de Hip Stability Drill."),
+    "leg_over": ("Been-over", "stability", 1, "reps", 8, True, "Op je rug, armen opzij. Zwaai één gestrekt been omhoog en over naar de andere kant. Uit de Hip Stability Drill."),
+    "fire_hydrant": ("Fire hydrant", "stability", 1, "reps", 10, True, "Op handen en knieën: til je gebogen knie opzij tot heuphoogte en zak weer. Uit de oefeningen van de mariniers."),
 }
 
-ORDER = ["pushups", "squats", "plank", "lunges", "burpees", "climbers"]
+EXERCISES = {k: {"key": k, "name": v[0], "group": v[1], "level": v[2], "kind": v[3], "base": v[4],
+                 "per_side": v[5], "tip": v[6]} for k, v in _LIB.items()}
 
-# niveau -> oefening -> (sets, doel per set: herhalingen of seconden)
-LEVELS = {
-    1: {"pushups": (3, 8),  "squats": (3, 12), "plank": (1, 20), "lunges": (2, 8),  "burpees": (2, 4),  "climbers": (1, 20)},
-    2: {"pushups": (3, 12), "squats": (3, 15), "plank": (1, 30), "lunges": (2, 10), "burpees": (2, 6),  "climbers": (1, 25)},
-    3: {"pushups": (3, 15), "squats": (3, 20), "plank": (1, 45), "lunges": (2, 12), "burpees": (2, 8),  "climbers": (1, 30)},
-    4: {"pushups": (3, 18), "squats": (3, 25), "plank": (2, 60), "lunges": (3, 12), "burpees": (3, 8),  "climbers": (2, 40)},
+GROUPS = {"push": "Duwen", "legs": "Benen", "core": "Core", "back": "Rug", "cardio": "Conditie", "stability": "Stabiliteit"}
+
+DAY_TYPES = {
+    "A": {"name": "Duwen en core", "slots": ["push", "push", "legs", "core", "core", "cardio"], "anchor": "pushups"},
+    "B": {"name": "Benen en conditie", "slots": ["legs", "legs", "legs", "cardio", "cardio", "core"], "anchor": "squats"},
+    "C": {"name": "Rug, core en stabiliteit", "slots": ["back", "back", "core", "core", "push", "stability"], "anchor": "plank"},
+    "D": {"name": "Drill-dag", "slots": [], "anchor": None},
+}
+ROTATION = ["A", "B", "C", "A", "B", "D"]
+
+DRILLS = [
+    ("Conditioning Drill 1", ["power_jump", "v_up", "climbers", "tuck_twist", "single_leg_pushup"]),
+    ("Conditioning Drill 2", ["turn_lunge", "bicycle", "half_jacks", "swimmer", "t_pushup"]),
+    ("4 for the Core + heupstabiliteit", ["bent_leg_raise", "side_bridge", "bridge", "quadraplex", "lateral_leg_raise", "leg_over"]),
+    ("Conditioning Drill 3", ["y_squat", "sl_deadlift", "staggered_jump", "half_squat_laterals", "frog_jump", "tuck_jump"]),
+]
+
+MAX_LEVEL = 6
+LEVEL_FACTOR = {1: 0.6, 2: 0.8, 3: 1.0, 4: 1.2, 5: 1.4, 6: 1.6}
+LEVEL_SETS = {1: 2, 2: 2, 3: 3, 4: 3, 5: 3, 6: 4}
+DIFF_RANGE = {1: (1, 2), 2: (1, 3), 3: (2, 4), 4: (2, 4), 5: (3, 5), 6: (3, 5)}
+SECONDS_PER_REP = {"burpees": 5, "eight_count": 7, "t_pushup": 5, "ytw": 6}
+LEGACY = {  # oude vaste niveaus (v0.1/0.2), alleen om oude trainingen te beoordelen
+    1: {"pushups": (3, 8), "squats": (3, 12), "plank": (1, 20), "lunges": (2, 8), "burpees": (2, 4), "climbers": (1, 20)},
+    2: {"pushups": (3, 12), "squats": (3, 15), "plank": (1, 30), "lunges": (2, 10), "burpees": (2, 6), "climbers": (1, 25)},
+    3: {"pushups": (3, 15), "squats": (3, 20), "plank": (1, 45), "lunges": (2, 12), "burpees": (2, 8), "climbers": (1, 30)},
+    4: {"pushups": (3, 18), "squats": (3, 25), "plank": (2, 60), "lunges": (3, 12), "burpees": (3, 8), "climbers": (2, 40)},
     5: {"pushups": (4, 18), "squats": (4, 25), "plank": (2, 75), "lunges": (3, 15), "burpees": (3, 10), "climbers": (2, 45)},
     6: {"pushups": (4, 22), "squats": (4, 30), "plank": (2, 90), "lunges": (3, 18), "burpees": (3, 12), "climbers": (2, 60)},
 }
-MAX_LEVEL = max(LEVELS)
-SECONDS_PER_REP = {"pushups": 3, "squats": 3, "lunges": 3, "burpees": 5}
 
 
-def plan(level):
-    level = min(max(int(level), 1), MAX_LEVEL)
-    out = []
-    for key in ORDER:
-        sets, target = LEVELS[level][key]
-        ex = EXERCISES[key]
-        out.append({"key": key, "name": ex["name"], "kind": ex["kind"], "tip": ex["tip"],
-                    "sets": sets, "target": target})
-    return out
+def clamp_level(level):
+    return min(max(int(level), 1), MAX_LEVEL)
 
 
-def minutes(level, rest_s):
-    """Geschatte duur in hele minuten, inclusief rust tussen sets."""
-    total = 0
-    n_sets = 0
-    for key, (sets, target) in LEVELS[level].items():
-        per_set = target if EXERCISES[key]["kind"] == "time" else target * SECONDS_PER_REP[key]
-        total += sets * per_set
-        n_sets += sets
-    total += (n_sets - 1) * rest_s
+def target(key, level):
+    ex = EXERCISES[key]
+    raw = ex["base"] * LEVEL_FACTOR[clamp_level(level)]
+    if ex["kind"] == "time":
+        return max(10, int(round(raw / 5.0)) * 5)
+    return max(3, int(round(raw)))
+
+
+def item(key, level, sets=None):
+    ex = EXERCISES[key]
+    return {"key": key, "name": ex["name"], "group": ex["group"], "kind": ex["kind"], "tip": ex["tip"],
+            "per_side": ex["per_side"], "sets": sets or LEVEL_SETS[clamp_level(level)],
+            "target": target(key, level)}
+
+
+def _pool(group, level, exclude):
+    lo, hi = DIFF_RANGE[clamp_level(level)]
+    return [k for k, e in EXERCISES.items() if e["group"] == group and lo <= e["level"] <= hi and k not in exclude]
+
+
+def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=None):
+    """Stelt de oefeningen voor één training samen.
+    recent: oefeningen uit de laatste trainingen (worden overgeslagen als er alternatieven zijn)."""
+    rng = rng or random.Random()
+    level = clamp_level(level)
+    if day_type == "D":
+        title, keys = DRILLS[drill_index % len(DRILLS)]
+        return {"day": "D", "day_name": "Drill-dag · " + title, "exercises": [item(k, level, sets=2) for k in keys]}
+    spec = DAY_TYPES[day_type]
+    chosen = []
+    if anchor_due and spec["anchor"]:
+        chosen.append(spec["anchor"])
+    for group in dict.fromkeys(spec["slots"]):
+        need = spec["slots"].count(group)
+        while sum(1 for k in chosen if EXERCISES[k]["group"] == group) < need:
+            fresh = _pool(group, level, set(chosen) | set(recent))
+            pool = fresh or _pool(group, level, set(chosen)) or \
+                [k for k, e in EXERCISES.items() if e["group"] == group and k not in chosen]
+            if not pool:
+                break
+            chosen.append(rng.choice(pool))
+    # vaste volgorde volgens de slots, zodat groepen niet door elkaar staan
+    order = {g: i for i, g in enumerate(dict.fromkeys(spec["slots"]))}
+    chosen.sort(key=lambda k: order.get(EXERCISES[k]["group"], 99))
+    return {"day": day_type, "day_name": spec["name"], "exercises": [item(k, level) for k in chosen]}
+
+
+def swap(plan, index, level, recent=(), rng=None):
+    """Vervangt de oefening op positie index door een andere uit dezelfde groep."""
+    rng = rng or random.Random()
+    current = plan["exercises"][index]
+    in_plan = {e["key"] for e in plan["exercises"]}
+    group = current["group"]
+    pool = _pool(group, level, in_plan | set(recent)) or _pool(group, level, in_plan) or \
+        [k for k, e in EXERCISES.items() if e["group"] == group and k not in in_plan]
+    if not pool:
+        return plan
+    new = item(rng.choice(pool), level, sets=current["sets"])
+    plan = dict(plan, exercises=list(plan["exercises"]))
+    plan["exercises"][index] = new
+    return plan
+
+
+def minutes(plan, rest_s):
+    total, n_sets = 0, 0
+    for e in plan["exercises"]:
+        per = e["target"] if e["kind"] == "time" else e["target"] * SECONDS_PER_REP.get(e["key"], 3)
+        if e.get("per_side"):
+            per *= 2 if e["kind"] == "reps" else 1
+        total += e["sets"] * per
+        n_sets += e["sets"]
+    total += max(0, n_sets - 1) * rest_s
     return max(1, round(total / 60))
 
 
-def targets_met(level, values):
-    """values: {oefening: [waarde per set]}. True als alle doelen gehaald zijn."""
-    for key, (sets, target) in LEVELS[level].items():
-        got = values.get(key, [])
-        if len(got) < sets or any(v < target for v in got[:sets]):
+def targets_met(plan_exercises, values):
+    """values: {oefening: [waarde per set]}."""
+    for e in plan_exercises:
+        got = values.get(e["key"], [])
+        if len(got) < e["sets"] or any(v < e["target"] for v in got[:e["sets"]]):
             return False
     return True
 
 
+def legacy_plan(level):
+    lv = LEGACY[clamp_level(level)]
+    return [{"key": k, "sets": s, "target": t} for k, (s, t) in lv.items()]
+
+
 def describe(level):
-    """Korte omschrijving van een niveau, voor het voorstel om op te schuiven."""
-    lv = LEVELS[level]
-    return "push-ups {}×{}, plank {} s".format(lv["pushups"][0], lv["pushups"][1], lv["plank"][1])
+    return "push-ups {}×{}, plank {} s".format(LEVEL_SETS[clamp_level(level)], target("pushups", level), target("plank", level))

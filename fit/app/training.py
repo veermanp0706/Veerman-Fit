@@ -1,10 +1,14 @@
-"""Trainingen: starten, sets vastleggen, afronden, streak en niveauvoorstel."""
+"""Trainingen: plan van de dag, starten, sets vastleggen, afronden, streak en niveauvoorstel."""
 import datetime as dt
+import json
+import random
 
 import program
 
 SUGGEST_AFTER = 5       # zoveel trainingen met alle doelen gehaald -> volgend niveau voorstellen
 SNOOZE_DAYS = 3         # na "Nog niet" zo lang niet opnieuw vragen
+RECENT_SESSIONS = 2     # oefeningen uit zoveel laatste trainingen worden overgeslagen
+ANCHOR_EVERY = 6        # anker (push-up, squat, plank) minstens eens per zoveel trainingen
 
 
 def today():
@@ -27,18 +31,102 @@ class Training:
         return int(self.s.get("rest_s", 30))
 
     def set_level(self, level):
-        level = min(max(int(level), 1), program.MAX_LEVEL)
+        level = program.clamp_level(level)
         if level != self.level():
             self.s.set("level", level)
             self.s.set("level_since", now_iso())
+            self._drop_today_plan()
         return level
+
+    # --- plan van de dag --------------------------------------------------
+    def _plan_key(self):
+        return "plan:" + today().isoformat()
+
+    def _drop_today_plan(self):
+        if self.s.get(self._plan_key()) and not self.trained_today():
+            self.s.execute("DELETE FROM settings WHERE key = ?", (self._plan_key(),))
+
+    def _finished_plans(self, limit):
+        out = []
+        for r in self.s.query("SELECT plan FROM sessions WHERE finished IS NOT NULL AND plan IS NOT NULL "
+                              "ORDER BY id DESC LIMIT ?", (limit,)):
+            try:
+                out.append(json.loads(r["plan"]))
+            except ValueError:
+                pass
+        return out
+
+    def _recent_keys(self):
+        keys = set()
+        for p in self._finished_plans(RECENT_SESSIONS):
+            keys.update(e["key"] for e in p.get("exercises", []))
+        return keys
+
+    def _anchor_due(self, day_type):
+        anchor = program.DAY_TYPES[day_type]["anchor"]
+        if not anchor:
+            return False
+        recent = self._finished_plans(ANCHOR_EVERY)
+        return not any(anchor in [e["key"] for e in p.get("exercises", [])] for p in recent)
+
+    def today_plan(self, fresh=False):
+        """Het plan voor vandaag; wordt één keer per dag samengesteld en bewaard."""
+        plan = None if fresh else self.s.get(self._plan_key())
+        if plan and plan.get("level") != self.level():
+            plan = None
+        if not plan:
+            rot = int(self.s.get("rotation", 0))
+            day = program.ROTATION[rot % len(program.ROTATION)]
+            drill_index = rot // len(program.ROTATION)
+            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day), drill_index)
+            plan["level"] = self.level()
+            self.s.set(self._plan_key(), plan)
+        prev_values = self._previous_values()
+        for e in plan["exercises"]:
+            e["previous"] = prev_values.get(e["key"])
+        return dict(plan, minutes=program.minutes(plan, self.rest()), rest_s=self.rest())
+
+    def swap(self, index):
+        plan = self.s.get(self._plan_key()) or self.today_plan()
+        index = int(index)
+        if not 0 <= index < len(plan["exercises"]):
+            raise ValueError("ongeldige oefening")
+        plan = program.swap(plan, index, self.level(), self._recent_keys())
+        plan.pop("minutes", None)
+        plan.pop("rest_s", None)
+        self.s.set(self._plan_key(), plan)
+        sess = self.s.one("SELECT id FROM sessions WHERE day = ? AND finished IS NULL ORDER BY id DESC LIMIT 1",
+                          (today().isoformat(),))
+        if sess:
+            self.s.execute("UPDATE sessions SET plan = ? WHERE id = ?", (json.dumps(self._bare(plan)), sess["id"]))
+        return self.today_plan()
+
+    @staticmethod
+    def _bare(plan):
+        return {"day": plan.get("day"), "day_name": plan.get("day_name"),
+                "exercises": [{k: e[k] for k in ("key", "sets", "target", "kind", "name", "group")}
+                              for e in plan["exercises"]]}
+
+    def _previous_values(self):
+        """Laatste vastgelegde waarden per oefening (over alle trainingen heen)."""
+        out = {}
+        rows = self.s.query(
+            "SELECT x.exercise, x.set_no, x.value, x.session_id FROM sets x JOIN sessions s ON s.id = x.session_id "
+            "WHERE s.finished IS NOT NULL ORDER BY x.session_id DESC, x.set_no")
+        seen_session = {}
+        for r in rows:
+            sid = seen_session.setdefault(r["exercise"], r["session_id"])
+            if sid == r["session_id"]:
+                out.setdefault(r["exercise"], []).append(r["value"])
+        return out
 
     # --- sessies ----------------------------------------------------------
     def start(self):
+        plan = self.today_plan()
         return self.s.execute(
-            "INSERT INTO sessions(day, level, started) VALUES(?, ?, ?)",
-            (today().isoformat(), self.level(), now_iso()),
-        )
+            "INSERT INTO sessions(day, level, started, plan) VALUES(?, ?, ?, ?)",
+            (today().isoformat(), self.level(), now_iso(), json.dumps(self._bare(plan))),
+        ), plan
 
     def log_set(self, session_id, exercise, set_no, value):
         if exercise not in program.EXERCISES:
@@ -66,6 +154,17 @@ class Training:
             (before_id,),
         )
 
+    def session_plan(self, sess):
+        if sess.get("plan"):
+            try:
+                return json.loads(sess["plan"]).get("exercises", [])
+            except ValueError:
+                pass
+        return program.legacy_plan(sess["level"])
+
+    def met(self, sess):
+        return program.targets_met(self.session_plan(sess), self.values(sess["id"]))
+
     def finish(self, session_id):
         sess = self.s.one("SELECT * FROM sessions WHERE id = ?", (session_id,))
         if not sess:
@@ -73,46 +172,49 @@ class Training:
         if not sess["finished"]:
             started = dt.datetime.fromisoformat(sess["started"])
             duration = int((dt.datetime.now() - started).total_seconds())
-            self.s.execute(
-                "UPDATE sessions SET finished = ?, duration_s = ? WHERE id = ?",
-                (now_iso(), duration, session_id),
-            )
+            self.s.execute("UPDATE sessions SET finished = ?, duration_s = ? WHERE id = ?",
+                           (now_iso(), duration, session_id))
+            self.s.set("rotation", int(self.s.get("rotation", 0)) + 1)
             sess = self.s.one("SELECT * FROM sessions WHERE id = ?", (session_id,))
         return self.summary(sess)
 
     def summary(self, sess):
         cur = self.values(sess["id"])
-        prev_sess = self.last_finished(before_id=sess["id"])
-        prev = self.values(prev_sess["id"]) if prev_sess else {}
+        prev = self._previous_values_before(sess["id"])
 
         def reps_total(vals):
-            return sum(sum(v) for k, v in vals.items() if program.EXERCISES[k]["kind"] == "reps")
+            return sum(sum(v) for k, v in vals.items()
+                       if k in program.EXERCISES and program.EXERCISES[k]["kind"] == "reps")
 
         rows = []
-        for key in program.ORDER:
-            if key not in cur:
+        order = [e["key"] for e in self.session_plan(sess)] + [k for k in cur if k not in [e["key"] for e in self.session_plan(sess)]]
+        for key in order:
+            if key not in cur or key not in program.EXERCISES:
                 continue
             ex = program.EXERCISES[key]
-            now_sum, before = sum(cur[key]), prev.get(key)
-            diff = None if before is None else now_sum - sum(before)
-            if ex["kind"] == "time":
-                text = " · ".join("{} s".format(v) for v in cur[key])
-            else:
-                text = "·".join(str(v) for v in cur[key])
+            before = prev.get(key)
+            diff = None if before is None else sum(cur[key]) - sum(before)
+            text = " · ".join("{} s".format(v) for v in cur[key]) if ex["kind"] == "time" else "·".join(str(v) for v in cur[key])
             rows.append({"key": key, "name": ex["name"], "kind": ex["kind"], "text": text, "diff": diff})
 
-        streak, longest = self.streaks()
+        last_before = self.last_finished(before_id=sess["id"])
         total = reps_total(cur)
+        streak, longest = self.streaks()
         return {
-            "id": sess["id"],
-            "duration_s": sess["duration_s"] or 0,
-            "reps": total,
-            "reps_diff": (total - reps_total(prev)) if prev_sess else None,
-            "rows": rows,
-            "streak": streak,
-            "longest": longest,
-            "suggestion": self.suggestion(),
+            "id": sess["id"], "duration_s": sess["duration_s"] or 0, "reps": total,
+            "reps_diff": (total - reps_total(self.values(last_before["id"]))) if last_before else None,
+            "rows": rows, "streak": streak, "longest": longest, "suggestion": self.suggestion(),
         }
+
+    def _previous_values_before(self, session_id):
+        out, seen = {}, {}
+        for r in self.s.query(
+                "SELECT x.exercise, x.set_no, x.value, x.session_id FROM sets x JOIN sessions s ON s.id = x.session_id "
+                "WHERE s.finished IS NOT NULL AND x.session_id < ? ORDER BY x.session_id DESC, x.set_no", (session_id,)):
+            sid = seen.setdefault(r["exercise"], r["session_id"])
+            if sid == r["session_id"]:
+                out.setdefault(r["exercise"], []).append(r["value"])
+        return out
 
     # --- streak -------------------------------------------------------------
     def trained_days(self):
@@ -151,41 +253,28 @@ class Training:
             return None
         since = self.s.get("level_since", "")
         recent = self.s.query(
-            "SELECT id FROM sessions WHERE finished IS NOT NULL AND level = ? AND started >= ? "
-            "ORDER BY id DESC LIMIT ?",
-            (level, since, SUGGEST_AFTER),
-        )
-        if len(recent) < SUGGEST_AFTER:
-            return None
-        if not all(program.targets_met(level, self.values(r["id"])) for r in recent):
+            "SELECT * FROM sessions WHERE finished IS NOT NULL AND level = ? AND started >= ? "
+            "ORDER BY id DESC LIMIT ?", (level, since, SUGGEST_AFTER))
+        if len(recent) < SUGGEST_AFTER or not all(self.met(r) for r in recent):
             return None
         nxt = level + 1
-        return {"level": nxt, "count": SUGGEST_AFTER,
-                "minutes": program.minutes(nxt, self.rest()), "describe": program.describe(nxt)}
+        return {"level": nxt, "count": SUGGEST_AFTER, "describe": program.describe(nxt)}
 
     def snooze(self):
         self.s.set("suggest_snooze", (today() + dt.timedelta(days=SNOOZE_DAYS)).isoformat())
 
     # --- overzicht ------------------------------------------------------------
-    def today_plan(self):
-        level = self.level()
-        last = self.last_finished()
-        prev = self.values(last["id"]) if last else {}
-        items = program.plan(level)
-        for it in items:
-            it["previous"] = prev.get(it["key"])
-        return {"level": level, "minutes": program.minutes(level, self.rest()),
-                "rest_s": self.rest(), "exercises": items}
-
     def trained_today(self):
         return today() in self.trained_days()
 
     def recent(self, limit=10):
-        rows = self.s.query(
-            "SELECT id, day, level, duration_s FROM sessions WHERE finished IS NOT NULL "
-            "ORDER BY id DESC LIMIT ?", (limit,))
+        rows = self.s.query("SELECT * FROM sessions WHERE finished IS NOT NULL ORDER BY id DESC LIMIT ?", (limit,))
+        out = []
         for r in rows:
             vals = self.values(r["id"])
-            r["met"] = program.targets_met(r["level"], vals)
-            r["reps"] = sum(sum(v) for k, v in vals.items() if program.EXERCISES[k]["kind"] == "reps")
-        return rows
+            plan = json.loads(r["plan"]) if r.get("plan") else {}
+            out.append({"id": r["id"], "day": r["day"], "level": r["level"], "duration_s": r["duration_s"],
+                        "day_name": plan.get("day_name", ""), "met": self.met(r),
+                        "reps": sum(sum(v) for k, v in vals.items()
+                                    if k in program.EXERCISES and program.EXERCISES[k]["kind"] == "reps")})
+        return out

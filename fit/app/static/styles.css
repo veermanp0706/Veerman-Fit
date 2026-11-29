@@ -56,7 +56,7 @@ a { color: var(--accent); }
 .btn:disabled { opacity: .5; }
 .icon-btn { width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--glass); display: flex; align-items: center; justify-content: center; color: var(--ink); text-decoration: none; }
 .icon-btn svg, .tabs svg, .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.link { background: none; border: 0; color: var(--muted); font-size: 14px; padding: 10px; text-decoration: none; }
+.link { background: none; border: 0; color: var(--muted); font-size: 14px; padding: 10px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .chip { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: transparent; font-size: 14px; white-space: nowrap; }
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -101,7 +101,8 @@ body.in-flow .tabs { display: none; }
 .segments div { height: 5px; border-radius: 3px; background: rgba(255,255,255,.14); }
 .segments div.on { background: var(--accent); }
 .figure { border-radius: 28px; aspect-ratio: 16 / 9; max-height: 200px; background: var(--glass-2); border: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.figure svg, .figure video { width: 100%; height: 100%; object-fit: cover; }
+.figure svg { width: 100%; height: 100%; display: block; }
+.figure video { width: 100%; height: 100%; object-fit: cover; }
 .counter { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .counter button { width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); display: flex; align-items: center; justify-content: center; }
 .counter .num { font-size: 96px; line-height: 1; }

@@ -7,7 +7,7 @@ PERIODS = {"maand": 30, "jaar": 365, "alles": None}
 
 
 def _daily(store, kind, since=None):
-    sql = "SELECT day, AVG(value) AS v FROM measurements WHERE type = ?"
+    sql = "SELECT day, AVG(value) AS v FROM measurements WHERE type = ? AND status = 'ok'"
     args = [kind]
     if since:
         sql += " AND day >= ?"
@@ -57,19 +57,21 @@ def series(store, kind, days):
 
 
 def latest(store, kind):
-    return store.one("SELECT day, ts, value FROM measurements WHERE type = ? ORDER BY ts DESC LIMIT 1", (kind,))
+    return store.one("SELECT day, ts, value FROM measurements WHERE type = ? AND status = 'ok' "
+                     "ORDER BY ts DESC, rowid DESC LIMIT 1", (kind,))
 
 
 def raw_measurements(store, kind, days=14):
     """Alle losse metingen van de laatste dagen, voor controle."""
     since = (dt.date.today() - dt.timedelta(days=days - 1)).isoformat()
-    rows = store.query("SELECT day, ts, value, source FROM measurements WHERE type = ? AND day >= ? ORDER BY ts DESC",
-                       (kind, since))
+    rows = store.query("SELECT day, ts, value, source, status FROM measurements WHERE type = ? AND day >= ? "
+                       "ORDER BY ts DESC, rowid DESC", (kind, since))
     for r in rows:
-        r["tijd"] = dt.datetime.fromisoformat(r.pop("ts")).astimezone().strftime("%d-%m %H:%M")
+        r["tijd"] = dt.datetime.fromisoformat(r["ts"]).astimezone().strftime("%d-%m %H:%M")
     per_day = {}
     for r in rows:
-        per_day.setdefault(r["day"], []).append(r["value"])
+        if r["status"] == "ok":
+            per_day.setdefault(r["day"], []).append(r["value"])
     return {"type": kind, "metingen": rows,
             "per_dag": {d: {"aantal": len(v), "gemiddelde": round(sum(v) / len(v), 2), "min": min(v), "max": max(v)}
                         for d, v in per_day.items()}}
@@ -89,7 +91,7 @@ def consistency(training, weeks=12):
 
 
 def exercise_progress(store, weeks=8):
-    """Beste set per week, per oefening."""
+    """Beste set per week, voor de oefeningen die de laatste weken het vaakst gedaan zijn."""
     t = dt.date.today()
     monday = t - dt.timedelta(days=t.weekday())
     start = monday - dt.timedelta(weeks=weeks - 1)
@@ -98,12 +100,17 @@ def exercise_progress(store, weeks=8):
         "WHERE s.finished IS NOT NULL AND s.day >= ? GROUP BY s.day, x.exercise",
         (start.isoformat(),),
     )
-    out = {k: [None] * weeks for k in program.ORDER}
+    count, out = {}, {}
     for r in rows:
+        key = r["exercise"]
+        if key not in program.EXERCISES:
+            continue
+        count[key] = count.get(key, 0) + 1
         w = (dt.date.fromisoformat(r["day"]) - start).days // 7
-        if 0 <= w < weeks and r["exercise"] in out:
-            cur = out[r["exercise"]][w]
-            out[r["exercise"]][w] = r["best"] if cur is None else max(cur, r["best"])
-    return {"weeks": weeks, "series": out,
-            "names": {k: program.EXERCISES[k]["name"] for k in program.ORDER},
-            "kinds": {k: program.EXERCISES[k]["kind"] for k in program.ORDER}}
+        series = out.setdefault(key, [None] * weeks)
+        if 0 <= w < weeks:
+            series[w] = r["best"] if series[w] is None else max(series[w], r["best"])
+    top = sorted(out, key=lambda k: (-count[k], program.EXERCISES[k]["name"]))[:10]
+    return {"weeks": weeks, "series": {k: out[k] for k in top},
+            "names": {k: program.EXERCISES[k]["name"] for k in top},
+            "kinds": {k: program.EXERCISES[k]["kind"] for k in top}}

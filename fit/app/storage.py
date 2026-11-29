@@ -44,6 +44,13 @@ class Store:
         self.lock = threading.Lock()
         with self.lock:
             self.db.executescript(SCHEMA)
+            cols = [r[1] for r in self.db.execute("PRAGMA table_info(sessions)").fetchall()]
+            if "plan" not in cols:  # sinds 0.3.0: de samengestelde oefeningen per training
+                self.db.execute("ALTER TABLE sessions ADD COLUMN plan TEXT")
+            mcols = [r[1] for r in self.db.execute("PRAGMA table_info(measurements)").fetchall()]
+            if "status" not in mcols:  # sinds 0.3.0: 'ok', 'afwijkend' of 'verborgen'
+                self.db.execute("ALTER TABLE measurements ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'")
+                self.db.execute("ALTER TABLE measurements ADD COLUMN added TEXT")
             self.db.commit()
 
     def query(self, sql, args=()):
