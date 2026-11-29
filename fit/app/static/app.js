@@ -242,11 +242,21 @@
   async function renderSettings() {
     const d = await api('api/instellingen');
     const r = d.reminder;
-    const syncUrl = location.port === '8100' ? `${location.origin}/api/gezondheid` : 'http://<tailscale-ip>:8100/api/gezondheid';
     const devOptions = d.devices.length
       ? d.devices.map((x) => `<option value="${esc(x)}" ${x === r.device ? 'selected' : ''}>${esc(x.replace('mobile_app_', '').replace(/_/g, ' '))}</option>`).join('')
       : '<option value="">Geen apparaten gevonden</option>';
-    const ls = d.last_sync, li = d.last_import;
+    const ss = d.sensor_status, li = d.last_import;
+    const sensorField = (kind, label, unit) => {
+      const opts = d.sensor_options[kind] || [];
+      const cur = d.sensors[kind] || '';
+      const last = ss && ss.last && ss.last[kind];
+      const options = ['<option value="">Niet gekoppeld</option>']
+        .concat(opts.map((o) => `<option value="${esc(o.entity_id)}" ${o.entity_id === cur ? 'selected' : ''}>${esc(o.name)}</option>`));
+      if (cur && !opts.some((o) => o.entity_id === cur)) options.push(`<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
+      return `<div class="field" style="border-top:1px solid var(--line-2);margin-top:10px"><label for="sens-${kind}"><span style="display:block">${label}</span>
+        <span class="small muted">${last ? nl(last.value) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
+        <select id="sens-${kind}" class="input" style="max-width:190px">${options.join('')}</select></div>`;
+    };
     const fmtAt = (s) => { const t = new Date(s); return `${t.getDate()} ${MONTHS[t.getMonth()]} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`; };
 
     view.innerHTML = `
@@ -272,22 +282,12 @@
       <div class="eyebrow" style="margin-top:10px">Apple Gezondheid</div>
       <section class="card" style="padding:4px 18px">
         <div style="padding:14px 0">
-          <div style="font-size:16px">Dagelijkse sync</div>
-          <div class="row small muted" style="gap:8px;margin-top:2px"><span style="width:8px;height:8px;border-radius:50%;background:${ls ? ACCENT : 'var(--muted)'}"></span>${ls ? `Laatste sync ${fmtAt(ls.at)} · ${ls.new} nieuw van ${ls.received}` : 'Nog geen sync ontvangen'}</div>
-          <label for="token" class="small muted" style="display:block;margin-top:12px">Token voor de opdracht</label>
-          <div class="row" style="gap:8px;margin-top:6px"><input id="token" class="input" style="flex:1" readonly value="${esc(d.token)}"><button class="btn sm" id="copy" style="width:auto;padding:0 14px">Kopieer</button></div>
-          <details style="margin-top:10px"><summary class="accent" style="cursor:pointer;font-size:14px;padding:4px 0">Zo stel je de opdracht in</summary>
-            <ol class="small muted" style="padding-left:18px;line-height:1.5">
-              <li>Opdrachten-app → nieuwe opdracht.</li>
-              <li><em>Zoek gezondheidsmonsters</em>: type Gewicht, startdatum in de afgelopen 7 dagen.</li>
-              <li><em>Haal details op</em> → Waarde, en daarna nog eens → Startdatum.</li>
-              <li><em>Formatteer datum</em> → ISO 8601 (met tijd).</li>
-              <li><em>Combineer tekst</em> van de waarden met een nieuwe regel; doe hetzelfde met de datums.</li>
-              <li><em>Haal inhoud van URL op</em>: <code style="word-break:break-all">${esc(syncUrl)}</code>, methode POST, header <code>Authorization</code> = <code>Bearer &lt;token&gt;</code>, JSON met <code>type</code> = gewicht, <code>values</code> en <code>dates</code>.</li>
-              <li>Herhaal stap 2–6 voor <em>vet</em> (vetpercentage) en eventueel <em>energie</em>.</li>
-              <li>Automatisering → Tijdstip (bv. 07:30) → Voer direct uit.</li>
-            </ol></details>
-          <button class="link" id="newtoken" style="padding:6px 0">Nieuw token maken</button>
+          <div style="font-size:16px">Sensoren uit de Companion-app</div>
+          <div class="small muted" style="margin-top:2px">Nieuwe metingen komen automatisch binnen via Home Assistant.</div>
+          ${sensorField('weight', 'Gewicht', 'kg')}
+          ${sensorField('bodyfat', 'Vetpercentage', '%')}
+          <div class="row small muted" style="gap:8px;margin-top:10px"><span style="width:8px;height:8px;border-radius:50%;background:${ss ? ACCENT : 'var(--muted)'}"></span>${ss ? `Bijgewerkt ${fmtAt(ss.at)}${ss.new ? ' · ' + ss.new + ' nieuw' : ''}` : 'Nog niet bijgewerkt'}</div>
+          <button class="chip" id="sens-sync" style="margin-top:10px">Nu bijwerken</button>
         </div>
         <div class="field" style="display:block;padding:14px 0">
           <div style="font-size:16px">Historie importeren</div>
@@ -307,24 +307,14 @@
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
     $('#rem-dev').onchange = (e) => save({ reminder: { device: e.target.value } });
     $('#test').onclick = async () => { try { await api('api/meldingen/test', { device: $('#rem-dev').value }); toast('Testmelding verstuurd'); } catch (e) { toast(e.message); } };
-    $('#copy').onclick = () => copyText($('#token'));
-    $('#newtoken').onclick = async () => {
-      if (!confirm('Nieuw token maken? De opdracht werkt pas weer als je het nieuwe token daar invult.')) return;
-      await api('api/instellingen/token', {}); renderSettings();
+    ['weight', 'bodyfat'].forEach((k) => {
+      $('#sens-' + k).onchange = async (e) => { await save({ sensors: { [k]: e.target.value } }); renderSettings(); };
+    });
+    $('#sens-sync').onclick = async () => {
+      try { const r = await api('api/sensoren/bijwerken', {}); toast(r.new ? `${r.new} nieuwe metingen` : 'Alles is al bijgewerkt'); renderSettings(); } catch (e) { toast(e.message); }
     };
     $('#imp-file').onchange = (e) => e.target.files[0] && upload(e.target.files[0]);
     if (d.import && ['uploading', 'parsing'].includes(d.import.state)) pollImport();
-  }
-
-  function copyText(input) {
-    const done = () => toast('Token gekopieerd');
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(input.value).then(done, () => fallback());
-    } else fallback();
-    function fallback() {
-      input.focus(); input.select(); input.setSelectionRange(0, 9999);
-      try { document.execCommand('copy') ? done() : toast('Selecteer en kopieer het token handmatig'); } catch { toast('Selecteer en kopieer het token handmatig'); }
-    }
   }
 
   function showProgress(frac, text) {

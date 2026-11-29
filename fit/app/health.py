@@ -1,4 +1,4 @@
-"""Apple Gezondheid: dagelijkse sync via een iOS-opdracht en eenmalige import van de export (zip)."""
+"""Apple Gezondheid: hulpfuncties voor metingen en de eenmalige import van de export (zip)."""
 import datetime as dt
 import os
 import re
@@ -14,16 +14,6 @@ HK_TYPES = {
     "HKQuantityTypeIdentifierDietaryProtein": "protein",
     "HKQuantityTypeIdentifierDietaryCarbohydrates": "carbs",
     "HKQuantityTypeIdentifierDietaryFatTotal": "fat",
-}
-
-# namen die de opdracht mag sturen
-ALIASES = {
-    "weight": "weight", "gewicht": "weight", "bodymass": "weight",
-    "bodyfat": "bodyfat", "vet": "bodyfat", "vetpercentage": "bodyfat", "lichaamsvet": "bodyfat",
-    "energy": "energy", "energie": "energy", "calorieen": "energy", "kcal": "energy",
-    "protein": "protein", "eiwit": "protein", "eiwitten": "protein",
-    "carbs": "carbs", "koolhydraten": "carbs",
-    "fat": "fat", "vetten": "fat", "vettotaal": "fat",
 }
 
 INSERT = "INSERT OR IGNORE INTO measurements(type, ts, day, value, source) VALUES(?, ?, ?, ?, ?)"
@@ -69,48 +59,6 @@ def row(kind, when, value, source):
     utc = when.astimezone(dt.timezone.utc).replace(microsecond=0)
     local_day = when.astimezone().date().isoformat()
     return (kind, utc.isoformat(), local_day, value, source)
-
-
-# --- sync vanuit de opdracht ---------------------------------------------------
-
-def _as_list(v):
-    if v is None:
-        return []
-    if isinstance(v, list):
-        return v
-    return [x for x in re.split(r"[\r\n]+", str(v)) if x.strip()]
-
-
-def sync(store, payload):
-    """Accepteert:
-       {"type": "gewicht", "values": "84,2\\n84,0", "dates": "2026-11-29T07:02:13+01:00\\n..."}
-       {"type": "weight", "samples": [{"value": 84.2, "date": "..."}]}
-       of een lijst van zulke objecten. Geeft {"ontvangen": n, "nieuw": m} terug."""
-    items = payload if isinstance(payload, list) else [payload]
-    rows, received = [], 0
-    for item in items:
-        if not isinstance(item, dict):
-            raise ValueError("verwacht een object")
-        raw_type = re.sub(r"[^a-z]", "", str(item.get("type", "")).lower())
-        kind = ALIASES.get(raw_type)
-        if not kind:
-            raise ValueError("onbekend type: %r" % item.get("type"))
-        unit = item.get("unit", "")
-        pairs = []
-        if "samples" in item:
-            pairs = [(s.get("value"), s.get("date")) for s in item["samples"]]
-        else:
-            values, dates = _as_list(item.get("values")), _as_list(item.get("dates"))
-            if len(values) != len(dates):
-                raise ValueError("values en dates zijn niet even lang (%d en %d)" % (len(values), len(dates)))
-            pairs = list(zip(values, dates))
-        for value, date in pairs:
-            received += 1
-            rows.append(row(kind, parse_date(date), normalize(kind, parse_number(value), unit), "sync"))
-    new = store.executemany(INSERT, rows) if rows else 0
-    store.set("last_sync", {"at": dt.datetime.now().replace(microsecond=0).isoformat(),
-                            "received": received, "new": new})
-    return {"ontvangen": received, "nieuw": new}
 
 
 # --- import van de volledige export ---------------------------------------------

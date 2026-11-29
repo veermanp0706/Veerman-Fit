@@ -4,11 +4,11 @@ import datetime as dt
 import json
 import mimetypes
 import os
-import secrets
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import hasensors
 import health
 import insight
 import notify
@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -41,8 +41,7 @@ class App:
         self.store = Store(os.path.join(DATA, db))
         self.training = Training(self.store)
         self.importer = health.Importer(self.store, DATA)
-        if not self.store.get("sync_token"):
-            self.store.set("sync_token", self.new_token())
+        self.sensors = hasensors.SensorSync(self.store)
         if self.demo:
             import demo
             demo.seed(self.store)
@@ -54,10 +53,6 @@ class App:
             if os.path.isfile(os.path.join(STATIC, "media", ex["key"] + ".mp4")):
                 ex["video"] = "media/" + ex["key"] + ".mp4"
         return plan
-
-    @staticmethod
-    def new_token():
-        return "vf-" + secrets.token_urlsafe(18)
 
     # --- GET ---------------------------------------------------------------
     def api_today(self, q):
@@ -99,8 +94,9 @@ class App:
             "minutes": program.minutes(self.training.level(), self.training.rest()),
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
-            "token": self.store.get("sync_token"),
-            "last_sync": self.store.get("last_sync"),
+            "sensors": self.sensors.config(),
+            "sensor_options": hasensors.candidates(),
+            "sensor_status": self.store.get("sensor_status"),
             "last_import": self.store.get("last_import"),
             "import": self.importer.status,
             "version": VERSION,
@@ -140,11 +136,20 @@ class App:
                     cur[k] = r[k]
             dt.datetime.strptime(cur["time"], "%H:%M")  # valideert
             self.store.set("reminder", cur)
+        if "sensors" in body:
+            cur = self.sensors.config()
+            for k in hasensors.KINDS:
+                if k in body["sensors"]:
+                    cur[k] = str(body["sensors"][k] or "")
+            self.store.set("sensors", cur)
+            try:
+                self.sensors.sync(backfill=True)
+            except Exception as e:  # noqa: BLE001
+                print("sensoren:", e)
         return self.api_settings({})
 
-    def post_token(self, body):
-        self.store.set("sync_token", self.new_token())
-        return {"token": self.store.get("sync_token")}
+    def post_sensors_sync(self, body):
+        return self.sensors.sync(backfill=bool(body.get("backfill", True)))
 
     def post_notify_test(self, body):
         cfg = self.store.get("reminder", {})
@@ -167,7 +172,7 @@ POST_ROUTES = {
     "/api/training/klaar": "post_session_finish",
     "/api/niveau": "post_level",
     "/api/instellingen": "post_settings",
-    "/api/instellingen/token": "post_token",
+    "/api/sensoren/bijwerken": "post_sensors_sync",
     "/api/meldingen/test": "post_notify_test",
 }
 
@@ -236,13 +241,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, q = self.path_only()
         try:
-            if path == "/api/gezondheid":
-                return self.health_sync(q)
             if path == "/api/import":
                 return self.health_import()
+            raw = self.read_body()
             if path not in POST_ROUTES:
                 return self.error(404, "niet gevonden")
-            raw = self.read_body()
             body = json.loads(raw or b"{}")
             return self.send_json(getattr(APP, POST_ROUTES[path])(body))
         except (KeyError, ValueError, TypeError) as e:
@@ -250,20 +253,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             return self.error(500, str(e))
-
-    def health_sync(self, q):
-        token = APP.store.get("sync_token")
-        given = (self.headers.get("Authorization", "").replace("Bearer", "").strip()
-                 or self.headers.get("X-Token", "") or q.get("token", [""])[0])
-        if not token or not secrets.compare_digest(given, token):
-            self.read_body()
-            return self.error(401, "ongeldig of ontbrekend token")
-        raw = self.read_body()
-        try:
-            payload = json.loads(raw)
-        except ValueError:
-            return self.error(400, "geen geldige JSON")
-        return self.send_json(health.sync(APP.store, payload))
 
     def health_import(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -283,6 +272,7 @@ def main():
     global APP
     APP = App()
     notify.Reminder(APP.store, APP.training).start()
+    APP.sensors.start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     print("Fit {} luistert op poort {}{}".format(VERSION, PORT, " (demo)" if APP.demo else ""))

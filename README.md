@@ -1,6 +1,6 @@
 # veerman-fit
 
-Fit is een eigen web-app voor een dagelijkse training zonder apparatuur. De app houdt je streak bij en toont je voortgang, met gewicht en vetpercentage uit Apple Gezondheid. Hij draait als add-on in Home Assistant OS, op de Raspberry Pi, en staat los van Veerman Home (Thuis).
+Fit is een eigen web-app voor een dagelijkse training zonder apparatuur. De app houdt je streak bij en toont je voortgang, met gewicht en vetpercentage uit Apple Gezondheid (via de Home Assistant Companion-app). Hij draait als add-on in Home Assistant OS, op de Raspberry Pi, en staat los van Veerman Home (Thuis).
 
 ## Installeren
 1. In Home Assistant: **Instellingen → Add-ons → Add-on-winkel**. Kies rechtsboven **⋮ → Repositories** en voeg `https://github.com/veermanp0706/veerman-fit` toe.
@@ -24,7 +24,8 @@ fit/
     storage.py     SQLite in /data/fit.db
     program.py     oefeningen en niveaus 1–6
     training.py    trainingen, streak, niveauvoorstel
-    health.py      Apple Gezondheid: sync en import
+    health.py      Apple Gezondheid: import van de export
+    hasensors.py   gewicht en vet uit de Companion-app-sensoren
     insight.py     reeksen voor de grafieken
     notify.py      pushmeldingen en dagelijkse herinnering
     demo.py        demomodus (aparte demo.db)

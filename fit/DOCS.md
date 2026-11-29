@@ -17,25 +17,11 @@ Na 5 trainingen op rij waarin je alle doelen haalt, stelt de app het volgende ni
 
 Ingelezen worden gewicht, vetpercentage en voedingswaarden (energie, eiwit, koolhydraten, vet). Dubbele metingen slaat de app over, dus opnieuw importeren kan altijd.
 
-### Dagelijkse sync met een iOS-opdracht
-Het endpoint is `POST http://<tailscale-ip>:8100/api/gezondheid`.
+### Nieuwe metingen: sensoren uit de Companion-app
+1. In de Home Assistant-app op je iPhone: zet de Apple Gezondheid-sensoren aan (Companion App, onder Labs).
+2. In Fit: **Instellingen → Sensoren uit de Companion-app**. Gewicht en vetpercentage worden automatisch herkend; pas ze zo nodig aan.
 
-Stuur het token mee als header `Authorization: Bearer <token>`. Het token staat in Instellingen.
-
-De opdracht stuurt per type één verzoek met JSON:
-```json
-{
-  "type": "gewicht",
-  "values": "84,2\n84,0",
-  "dates": "2026-11-29T07:02:13+01:00\n2026-11-28T07:05:00+01:00"
-}
-```
-- **`type`:** `gewicht`, `vet`, `energie`, `eiwit`, `koolhydraten` of `vetten`. De Engelse namen werken ook.
-- **`values`:** één waarde per regel. Een komma of punt als decimaalteken mag allebei, en eenheden zoals "kg" worden genegeerd.
-- **`dates`:** één datum per regel, in ISO 8601. Gebruik in de opdracht de actie *Formatteer datum* met de optie ISO 8601.
-- **Vetpercentage:** `21,4` en `0,214` worden allebei goed verwerkt.
-
-Het antwoord is bijvoorbeeld `{"ontvangen": 2, "nieuw": 1}`.
+Fit leest de sensoren elke 5 minuten uit en bewaart elke nieuwe meting. Bij het opstarten en na het kiezen van een sensor haalt Fit ook de historie van de laatste 10 dagen uit Home Assistant op, zodat er niets gemist wordt als de add-on even uit stond.
 
 ## Meldingen
 De herinnering gaat via de Home Assistant Companion-app (`notify.mobile_app_*`). Kies het apparaat in Instellingen en stuur een testmelding om te controleren of het werkt. Je krijgt alleen een melding als je die dag nog niet getraind hebt.

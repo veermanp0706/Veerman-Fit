@@ -6,7 +6,7 @@ import threading
 import time
 import urllib.request
 
-API = "http://supervisor/core/api"
+API = os.environ.get("HA_API", "http://supervisor/core/api")
 
 
 def _token():
@@ -23,6 +23,24 @@ def _call(method, path, body=None, timeout=10):
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         return json.loads(raw) if raw else None
+
+
+def states():
+    """Alle entiteiten met hun huidige toestand."""
+    return _call("GET", "/states") or []
+
+
+def state(entity_id):
+    return _call("GET", "/states/" + entity_id)
+
+
+def history(entity_id, start_iso):
+    """Historie van één entiteit vanaf start_iso (lijst van toestanden)."""
+    from urllib.parse import quote
+    path = "/history/period/{}?filter_entity_id={}&minimal_response&no_attributes".format(
+        quote(start_iso), quote(entity_id))
+    data = _call("GET", path, timeout=30) or []
+    return data[0] if data else []
 
 
 def devices():
