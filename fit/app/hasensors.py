@@ -23,33 +23,55 @@ def _num(v):
         return None
 
 
+WORDS = {
+    "weight": ("body_mass", "weight", "gewicht", "lichaamsgewicht"),
+    "bodyfat": ("body_fat", "bodyfat", "lichaamsvet", "vetpercentage"),
+}
+UNITS = {"weight": ("kg", "kilogram", "kilograms", "lb", "lbs"), "bodyfat": ("%", "percent")}
+
+
+def _score(kind, eid, name, unit, device_class):
+    text = (eid + " " + name).lower()
+    score = 0
+    if any(w in text for w in WORDS[kind]):
+        score += 10
+    if unit.lower() in UNITS[kind]:
+        score += 3
+    if kind == "weight" and device_class == "weight":
+        score += 3
+    if "iphone" in text or "health" in text or "gezondheid" in text:
+        score += 1
+    return score
+
+
 def candidates():
-    """Sensoren die bruikbaar lijken, per soort, met een voorkeur voor de meest waarschijnlijke."""
+    """Alle sensoren met een getal als waarde, per soort gesorteerd: de waarschijnlijkste bovenaan.
+    Zo kun je altijd zelf de juiste kiezen, ook als de naam anders is dan verwacht."""
     out = {k: [] for k in KINDS}
     try:
         all_states = notify.states()
-    except Exception:  # noqa: BLE001 - geen HA = geen sensoren
+    except Exception as e:  # noqa: BLE001 - geen HA = geen sensoren
+        print("sensoren zoeken:", e)
         return out
     for s in all_states:
         eid = s.get("entity_id", "")
         if not eid.startswith("sensor."):
             continue
-        a = s.get("attributes", {})
-        unit = (a.get("unit_of_measurement") or "").lower()
-        name = (a.get("friendly_name") or eid)
-        text = (eid + " " + name).lower()
-        item = {"entity_id": eid, "name": name, "unit": a.get("unit_of_measurement") or "",
-                "state": s.get("state")}
-        if unit in ("kg", "lb", "lbs") and (a.get("device_class") == "weight" or any(
-                w in text for w in ("weight", "gewicht", "body_mass", "lichaamsgewicht"))):
-            out["weight"].append(item)
-        elif unit == "%" and any(w in text for w in ("body_fat", "bodyfat", "lichaamsvet", "vetpercentage", "fat")):
-            out["bodyfat"].append(item)
+        a = s.get("attributes", {}) or {}
+        unit = a.get("unit_of_measurement") or ""
+        name = a.get("friendly_name") or eid
+        if _num(s.get("state")) is None and s.get("state") not in ("unknown", "unavailable"):
+            continue
+        for kind in KINDS:
+            out[kind].append({"entity_id": eid, "name": name, "unit": unit, "state": s.get("state"),
+                              "score": _score(kind, eid, name, unit, a.get("device_class"))})
+    for kind in KINDS:
+        out[kind].sort(key=lambda i: (-i["score"], i["name"].lower()))
     return out
 
 
 def guess(cands):
-    return {k: (cands[k][0]["entity_id"] if cands[k] else "") for k in KINDS}
+    return {k: (cands[k][0]["entity_id"] if cands[k] and cands[k][0]["score"] >= 10 else "") for k in KINDS}
 
 
 class SensorSync(threading.Thread):
@@ -58,13 +80,20 @@ class SensorSync(threading.Thread):
         self.store = store
         self.lock = threading.Lock()
 
-    def config(self):
-        cfg = self.store.get("sensors")
-        if cfg is None:
-            cfg = guess(candidates())
-            if any(cfg.values()):
+    def config(self, cands=None):
+        """Gekozen sensoren. Zolang je niets zelf gekozen hebt, vult Fit lege plekken automatisch in."""
+        cfg = dict(self.store.get("sensors") or {})
+        for k in KINDS:
+            cfg.setdefault(k, "")
+        if not self.store.get("sensors_manual") and not all(cfg.values()):
+            g = guess(cands if cands is not None else candidates())
+            changed = False
+            for k in KINDS:
+                if not cfg[k] and g[k]:
+                    cfg[k], changed = g[k], True
+            if changed:
                 self.store.set("sensors", cfg)
-        return cfg or {k: "" for k in KINDS}
+        return cfg
 
     def run(self):
         time.sleep(5)

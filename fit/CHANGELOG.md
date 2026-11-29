@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 – 29 november 2026
+- Verbinding met Home Assistant gerepareerd: het toegangstoken wordt nu ook gevonden als s6-overlay de omgeving leegmaakt.
+- Instellingen toont een melding met de reden als Home Assistant niet bereikbaar is; het logboek meldt bij het starten of de verbinding werkt.
+- Geen foutmeldingen meer in het logboek als de ingress-proxy een verbinding sluit (ConnectionResetError).
+
+## 0.2.1 – 29 november 2026
+- Sensoren worden beter herkend (o.a. `…_weight` en `…_body_fat_percentage`, ook zonder eenheid).
+- De keuzelijst in Instellingen toont nu alle sensoren met een getal, de waarschijnlijkste bovenaan, met eenheid en entiteit-ID.
+
 ## 0.2.0 – 29 november 2026
 - Gewicht en vetpercentage komen nu automatisch binnen via de Apple Gezondheid-sensoren van de Home Assistant Companion-app. Kies de sensoren in Instellingen; Fit vult ook de laatste 10 dagen aan uit de historie van Home Assistant.
 - De sync via een iOS-opdracht (token en `/api/gezondheid`) is verwijderd.

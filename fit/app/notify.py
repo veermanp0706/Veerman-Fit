@@ -4,25 +4,52 @@ import json
 import os
 import threading
 import time
+import urllib.error
 import urllib.request
 
 API = os.environ.get("HA_API", "http://supervisor/core/api")
 
 
+_ENV_DIRS = ("/run/s6/container_environment", "/var/run/s6/container_environment")
+LAST_ERROR = {"error": None}
+
+
 def _token():
-    return os.environ.get("SUPERVISOR_TOKEN")
+    """Token voor de Home Assistant-API. Staat normaal in de omgeving; s6-overlay kan die leegmaken,
+    maar bewaart de oorspronkelijke waarden dan in /run/s6/container_environment."""
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        if os.environ.get(name):
+            return os.environ[name]
+        for d in _ENV_DIRS:
+            try:
+                with open(os.path.join(d, name)) as f:
+                    value = f.read().strip()
+                if value:
+                    return value
+            except OSError:
+                pass
+    return None
 
 
 def _call(method, path, body=None, timeout=10):
     token = _token()
     if not token:
-        raise RuntimeError("geen verbinding met Home Assistant (alleen beschikbaar als add-on)")
+        LAST_ERROR["error"] = "Geen toegangstoken voor Home Assistant gevonden (SUPERVISOR_TOKEN ontbreekt)"
+        raise RuntimeError(LAST_ERROR["error"])
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(API + path, data=data, method=method, headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-        return json.loads(raw) if raw else None
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            LAST_ERROR["error"] = None
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        LAST_ERROR["error"] = "Home Assistant gaf fout {} op {}".format(e.code, path.split("?")[0])
+        raise RuntimeError(LAST_ERROR["error"])
+    except (urllib.error.URLError, OSError) as e:
+        LAST_ERROR["error"] = "Home Assistant niet bereikbaar: {}".format(getattr(e, "reason", e))
+        raise RuntimeError(LAST_ERROR["error"])
 
 
 def states():
@@ -43,14 +70,23 @@ def history(entity_id, start_iso):
     return data[0] if data else []
 
 
+def check():
+    """Test de verbinding; geeft None terug als alles goed is, anders de reden."""
+    try:
+        _call("GET", "/")
+        return None
+    except Exception as e:  # noqa: BLE001
+        return str(e)
+
+
 def devices():
     """Lijst met mobile_app-meldingsdiensten, bv. ['mobile_app_iphone']."""
     try:
         for domain in _call("GET", "/services") or []:
             if domain.get("domain") == "notify":
                 return sorted(s for s in domain.get("services", {}) if s.startswith("mobile_app_"))
-    except Exception:  # noqa: BLE001 - geen HA = geen apparaten
-        pass
+    except Exception as e:  # noqa: BLE001 - geen HA = geen apparaten
+        print("apparaten:", e)
     return []
 
 

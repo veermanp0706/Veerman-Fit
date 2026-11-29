@@ -251,17 +251,19 @@
       const cur = d.sensors[kind] || '';
       const last = ss && ss.last && ss.last[kind];
       const options = ['<option value="">Niet gekoppeld</option>']
-        .concat(opts.map((o) => `<option value="${esc(o.entity_id)}" ${o.entity_id === cur ? 'selected' : ''}>${esc(o.name)}</option>`));
+        .concat(opts.map((o) => `<option value="${esc(o.entity_id)}" ${o.entity_id === cur ? 'selected' : ''}>${esc(o.name)}${o.unit ? ' (' + esc(o.unit) + ')' : ''}</option>`));
       if (cur && !opts.some((o) => o.entity_id === cur)) options.push(`<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
       return `<div class="field" style="border-top:1px solid var(--line-2);margin-top:10px"><label for="sens-${kind}"><span style="display:block">${label}</span>
         <span class="small muted">${last ? nl(last.value) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
-        <select id="sens-${kind}" class="input" style="max-width:190px">${options.join('')}</select></div>`;
+        <select id="sens-${kind}" class="input" style="max-width:200px">${options.join('')}</select></div>
+        <div class="small muted" style="font-size:12px;margin-top:-6px;word-break:break-all">${cur ? esc(cur) : ''}</div>`;
     };
     const fmtAt = (s) => { const t = new Date(s); return `${t.getDate()} ${MONTHS[t.getMonth()]} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`; };
 
     view.innerHTML = `
       <header class="row"><a class="icon-btn" href="#vandaag" aria-label="Terug">${ICON.back}</a><h1 class="h1" style="font-size:36px;margin:0">Instellingen</h1></header>
       ${d.demo ? '<div class="card highlight small">Demomodus staat aan: je ziet nepgegevens in een aparte database.</div>' : ''}
+      ${d.ha_error ? `<div class="card small" style="border-color:rgba(255,120,120,.5);background:rgba(255,90,90,.1)"><strong>Geen verbinding met Home Assistant.</strong><br><span class="muted">${esc(d.ha_error)}</span></div>` : ''}
       <div class="eyebrow" style="margin-top:6px">Training</div>
       <section class="card" style="padding:4px 18px">
         <div class="field"><div><div class="label">Niveau</div><div class="small muted">${d.minutes} min · 6 oefeningen</div></div>

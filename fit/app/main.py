@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.2.0"
+VERSION = "0.2.2"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -88,17 +88,19 @@ class App:
         }
 
     def api_settings(self, q):
+        cands = hasensors.candidates()
         return {
             "level": self.training.level(),
             "rest_s": self.training.rest(),
             "minutes": program.minutes(self.training.level(), self.training.rest()),
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
-            "sensors": self.sensors.config(),
-            "sensor_options": hasensors.candidates(),
+            "sensors": self.sensors.config(cands),
+            "sensor_options": cands,
             "sensor_status": self.store.get("sensor_status"),
             "last_import": self.store.get("last_import"),
             "import": self.importer.status,
+            "ha_error": notify.check(),
             "version": VERSION,
             "demo": self.demo,
         }
@@ -142,6 +144,7 @@ class App:
                 if k in body["sensors"]:
                     cur[k] = str(body["sensors"][k] or "")
             self.store.set("sensors", cur)
+            self.store.set("sensors_manual", True)
             try:
                 self.sensors.sync(backfill=True)
             except Exception as e:  # noqa: BLE001
@@ -180,6 +183,13 @@ POST_ROUTES = {
 class Handler(BaseHTTPRequestHandler):
     server_version = "Fit/" + VERSION
     protocol_version = "HTTP/1.1"
+
+    def handle(self):
+        # De ingress-proxy van Home Assistant sluit open verbindingen soms af; dat is geen fout.
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError, TimeoutError):
+            pass
 
     def log_message(self, fmt, *args):
         if os.environ.get("FIT_LOG"):
@@ -268,12 +278,22 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(APP.importer.status)
 
 
+class QuietServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        import sys
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def main():
     global APP
     APP = App()
+    problem = notify.check()
+    print("Home Assistant: " + ("verbonden" if not problem else problem))
     notify.Reminder(APP.store, APP.training).start()
     APP.sensors.start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server = QuietServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     print("Fit {} luistert op poort {}{}".format(VERSION, PORT, " (demo)" if APP.demo else ""))
     server.serve_forever()
