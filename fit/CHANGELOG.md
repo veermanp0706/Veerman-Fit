@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 – 29 november 2026
+- Het getal bij gewicht en vet is nu de meest recente losse meting, niet het gemiddelde van die dag.
+- Nieuw controle-adres `/api/metingen?type=bodyfat` (of `weight`): alle losse metingen van de laatste 14 dagen met tijd en bron.
+
 ## 0.2.2 – 29 november 2026
 - Verbinding met Home Assistant gerepareerd: het toegangstoken wordt nu ook gevonden als s6-overlay de omgeving leegmaakt.
 - Instellingen toont een melding met de reden als Home Assistant niet bereikbaar is; het logboek meldt bij het starten of de verbinding werkt.

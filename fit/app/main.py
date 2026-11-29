@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -105,6 +105,12 @@ class App:
             "demo": self.demo,
         }
 
+    def api_measurements(self, q):
+        kind = q.get("type", ["bodyfat"])[0]
+        if kind not in ("weight", "bodyfat", "energy", "protein", "carbs", "fat"):
+            raise ValueError("onbekend type")
+        return insight.raw_measurements(self.store, kind, int(q.get("dagen", ["14"])[0]))
+
     def api_import_status(self, q):
         return self.importer.status
 
@@ -168,6 +174,7 @@ GET_ROUTES = {
     "/api/inzicht": "api_insight",
     "/api/instellingen": "api_settings",
     "/api/import/status": "api_import_status",
+    "/api/metingen": "api_measurements",
 }
 POST_ROUTES = {
     "/api/training/start": "post_session_start",
@@ -226,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
             if path in GET_ROUTES:
                 return self.send_json(getattr(APP, GET_ROUTES[path])(q))
             return self.static(path)
+        except ValueError as e:
+            return self.error(400, str(e))
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             return self.error(500, str(e))

@@ -51,13 +51,28 @@ def series(store, kind, days):
     if not raw:
         return {"points": [], "ma": [], "last": None, "delta": None}
     r = lambda pts: [[d, round(v, 2)] for d, v in pts]
-    return {"points": r(raw), "ma": r(ma), "last": round(raw[-1][1], 1),
+    newest = latest(store, kind)  # de meest recente losse meting, niet het daggemiddelde
+    return {"points": r(raw), "ma": r(ma), "last": round(newest["value"], 1) if newest else round(raw[-1][1], 1),
             "delta": round(ma[-1][1] - ma[0][1], 1) if len(ma) > 1 else 0.0}
 
 
 def latest(store, kind):
-    row = store.one("SELECT day, value FROM measurements WHERE type = ? ORDER BY ts DESC LIMIT 1", (kind,))
-    return row
+    return store.one("SELECT day, ts, value FROM measurements WHERE type = ? ORDER BY ts DESC LIMIT 1", (kind,))
+
+
+def raw_measurements(store, kind, days=14):
+    """Alle losse metingen van de laatste dagen, voor controle."""
+    since = (dt.date.today() - dt.timedelta(days=days - 1)).isoformat()
+    rows = store.query("SELECT day, ts, value, source FROM measurements WHERE type = ? AND day >= ? ORDER BY ts DESC",
+                       (kind, since))
+    for r in rows:
+        r["tijd"] = dt.datetime.fromisoformat(r.pop("ts")).astimezone().strftime("%d-%m %H:%M")
+    per_day = {}
+    for r in rows:
+        per_day.setdefault(r["day"], []).append(r["value"])
+    return {"type": kind, "metingen": rows,
+            "per_dag": {d: {"aantal": len(v), "gemiddelde": round(sum(v) / len(v), 2), "min": min(v), "max": max(v)}
+                        for d, v in per_day.items()}}
 
 
 def consistency(training, weeks=12):
