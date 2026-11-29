@@ -33,6 +33,20 @@ CREATE TABLE IF NOT EXISTS measurements (
     PRIMARY KEY (type, ts, value)
 );
 CREATE INDEX IF NOT EXISTS measurements_day ON measurements(type, day);
+CREATE TABLE IF NOT EXISTS meals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    ingredients TEXT NOT NULL DEFAULT '',  -- een ingredient per regel
+    kcal        INTEGER,                   -- jouw portie
+    protein     INTEGER,                   -- gram eiwit, jouw portie
+    tip         TEXT NOT NULL DEFAULT '',  -- slimmer alternatief voor jouw bord
+    created     TEXT NOT NULL,
+    updated     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS menu (
+    day     TEXT PRIMARY KEY,              -- lokale datum JJJJ-MM-DD
+    meal_id INTEGER NOT NULL
+);
 """
 
 

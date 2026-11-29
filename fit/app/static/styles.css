@@ -19,7 +19,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); -webkit-text-size-adjust: 100%; }
 body { min-height: 100vh; overflow-x: hidden; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--accent); }
 .glow { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; }
@@ -119,3 +119,41 @@ body.in-flow .tabs { display: none; }
 .sheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
 .sheet-back { position: absolute; inset: 0; background: rgba(4,5,10,.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .sheet-card { position: relative; width: 100%; max-width: 520px; margin: 0 10px calc(var(--safe-bottom) + 10px); max-height: 88vh; overflow-y: auto; background: rgba(20,22,34,.92); }
+.in { display: block; margin-top: 14px; }
+.in span { display: block; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.in em { font-style: normal; }
+.in input, .in textarea { display: block; width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); font-size: 16px; resize: vertical; }
+.in input:focus, .in textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.meal-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 12px 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.meal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-direction: row; }
+.meal-row + .meal-row { border-top: 1px solid var(--line-2); }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+.sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tip { margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(142,134,255,.12); border: 1px solid rgba(142,134,255,.3); display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+.tip svg { flex-shrink: 0; margin-top: 2px; }
+.tip strong { font-weight: 600; }
+.day-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: var(--ink); text-decoration: none; min-height: 44px; }
+.day-row + .day-row { border-top: 1px solid var(--line-2); }
+.day-row.today { border: 1.5px solid var(--accent); border-radius: 16px; background: rgba(198,244,50,.08); }
+.day-row.today + .day-row { border-top: 0; }
+.day-lbl { width: 34px; text-align: center; flex-shrink: 0; }
+.icon-btn.plain { border: 0; background: transparent; }
+.bars { display: flex; gap: 8px; height: 96px; margin-top: 14px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.bar-col div { width: 100%; border-radius: 6px; }
+.bar-col span { font-family: var(--cond); font-size: 12px; font-weight: 700; color: var(--muted); }
+.pick { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border-radius: 16px; border: 1.5px solid transparent; background: transparent; text-align: left; min-height: 56px; cursor: pointer; }
+.pick.on { border-color: var(--accent); background: rgba(198,244,50,.08); }
+.pick.dim { opacity: .55; }
+.shop { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line-2); min-height: 44px; position: relative; cursor: pointer; }
+.shop:first-of-type { border-top: 0; }
+.shop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.shop .box { width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,.3); display: flex; align-items: center; justify-content: center; color: transparent; }
+.shop input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shop.have { opacity: .5; }
+.shop.have .box { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.shop.have .nm { text-decoration: line-through; }
+.nm { font-size: 16px; }
+.btn.sm .ico { width: 20px; height: 20px; }
+.link.accent { color: var(--accent); }

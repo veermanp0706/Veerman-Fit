@@ -25,7 +25,36 @@ def seed(store):
         when = dt.datetime.combine(d, dt.time(7, rnd.randint(0, 40))).astimezone()
         rows.append(health.row("weight", when, round(w, 1), "import"))
         rows.append(health.row("bodyfat", when, round(f, 1), "import"))
+    # voeding uit "Lifesum": 3 weken, drie maaltijden per dag
+    for i in range(21, 0, -1):
+        d = today - dt.timedelta(days=i)
+        for hour, share in ((8, .25), (12, .3), (18, .45)):
+            when = dt.datetime.combine(d, dt.time(hour, 0)).astimezone()
+            kcal = rnd.uniform(1800, 2400) * share
+            rows += [health.row("energy", when, round(kcal), "import"),
+                     health.row("protein", when, round(kcal * .3 / 4), "import"),
+                     health.row("carbs", when, round(kcal * .42 / 4), "import"),
+                     health.row("fat", when, round(kcal * .28 / 9), "import")]
     store.executemany(health.INSERT, rows)
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    demo_meals = (
+        ("Nasi met kip", "Rijst\nKipdijfilet\nWokgroente\nSeroendeng", 720, 42, "Halve portie rijst, dubbel groente"),
+        ("Pasta bolognese", "Spaghetti\nRundergehakt\nTomatensaus\nUien\nWortel", 850, 38, "Volkoren pasta, extra groente door de saus"),
+        ("Boerenkoolstamppot", "Aardappelen\nBoerenkool\nRookworst", 780, 30, "Halve rookworst, extra boerenkool"),
+        ("Zalm met krieltjes", "Zalmfilet\nKrieltjes\nSperziebonen", 640, 40, ""),
+        ("Tacos", "Tacoschelpen\nRundergehakt\nUien\nPaprika\nGeraspte kaas", 690, 36, "Twee tacos, rest salade"),
+        ("Erwtensoep", "Spliterwten\nRookworst\nPrei\nWortel", 610, 34, ""),
+        ("Pizza", "", None, None, "Halve pizza met een grote salade"))
+    ids = []
+    for name, ingr, kcal, prot, tip in demo_meals:
+        ids.append(store.execute("INSERT INTO meals(name, ingredients, kcal, protein, tip, created, updated) "
+                                 "VALUES(?,?,?,?,?,?,?)", (name, ingr, kcal, prot, tip, now, now)))
+    start = today - dt.timedelta(days=today.weekday() + 21)
+    for i in range(21 + today.weekday() + 3):
+        if rnd.random() < 0.15:
+            continue
+        store.execute("INSERT OR REPLACE INTO menu(day, meal_id) VALUES(?, ?)",
+                      ((start + dt.timedelta(days=i)).isoformat(), rnd.choice(ids)))
 
     # trainingen: 10 weken via het echte rooster, niveau 2 -> 3, af en toe een rustdag; vandaag nog niet
     import json

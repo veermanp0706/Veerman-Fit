@@ -39,6 +39,11 @@
     back: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     minus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px;stroke-width:2.4"><path d="M5 12h14"/></svg>',
     plus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg>',
+    chev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M9 5l7 7-7 7"/></svg>',
+    fill: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>',
+    list: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+    bulb: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px;stroke:var(--violet)"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
+    check: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;stroke-width:3"><path d="M5 12l5 5 9-10"/></svg>',
     upload: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>',
   };
 
@@ -107,14 +112,15 @@
   }
 
   // ---------- router ----------
-  const ROUTES = { vandaag: renderToday, training: renderTraining, voeding: renderVoeding, inzicht: renderInsight, instellingen: renderSettings };
+  const ROUTES = { vandaag: renderToday, training: renderTraining, voeding: renderVoeding, weekmenu: renderWeekmenu, maaltijden: renderMeals, boodschappen: renderShopping, inzicht: renderInsight, instellingen: renderSettings };
+  const TAB_OF = { weekmenu: 'voeding', maaltijden: 'voeding', boodschappen: 'voeding' };
   let flow = null; // actieve training
 
   function route() {
     if (flow) return;
     const name = (location.hash || '#vandaag').slice(1);
     const fn = ROUTES[name] || renderToday;
-    document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === name));
+    document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === (TAB_OF[name] || name)));
     view.classList.remove('flow');
     fn().catch((e) => { view.innerHTML = `<div class="card empty"><div class="h1">Oeps</div><p class="muted">${esc(e.message)}</p></div>`; });
     window.scrollTo(0, 0);
@@ -251,14 +257,275 @@
   window.addEventListener('hashchange', closeSheet);
 
   // ---------- voeding ----------
+  const DOW_LONG = { ma: 'maandag', di: 'dinsdag', wo: 'woensdag', do: 'donderdag', vr: 'vrijdag', za: 'zaterdag', zo: 'zondag' };
+  const shortDate = (iso) => { const t = parseDay(iso); return `${t.getDate()} ${MONTHS[t.getMonth()]}`; };
+  const mealVals = (m) => [m.kcal != null ? nl(m.kcal, 0) + ' kcal' : '', m.protein != null ? nl(m.protein, 0) + ' g eiwit' : ''].filter(Boolean).join(' · ') || 'geen voedingswaarden';
+  function ago(iso) {
+    if (!iso) return 'nog niet gegeten';
+    const days = Math.round((parseDay(isoDay(new Date())) - parseDay(iso)) / 864e5);
+    return days <= 0 ? 'vandaag' : days === 1 ? 'gisteren' : days < 21 ? `${days} dagen geleden` : `${Math.round(days / 7)} weken geleden`;
+  }
+  let foodMeals = [], weekStart = null;
+
+  function dayRow(d, action) {
+    const label = `<div class="day-lbl"><div class="eyebrow" style="font-size:12px;${d.today ? 'color:var(--accent)' : ''}">${d.dow.toUpperCase()}</div><div class="num" style="font-size:22px;line-height:1">${parseDay(d.day).getDate()}</div></div>`;
+    const mid = d.meal
+      ? `<div class="grow" style="min-width:0"><div class="ellipsis" style="font-size:16px">${esc(d.meal.name)}</div><div class="small muted">${d.meal.kcal != null ? nl(d.meal.kcal, 0) + ' kcal' : 'geen voedingswaarden'}${d.today ? ' · vandaag' : ''}</div></div>`
+      : '<div class="grow muted" style="font-size:15px">Nog niets gekozen</div>';
+    return `${label}${mid}${action}`;
+  }
+
   async function renderVoeding() {
+    const d = await api('api/voeding');
+    foodMeals = d.meals;
+    weekStart = d.week.start;
+    const n = d.nutrition, t = d.tonight;
+    const tonight = t ? `
+      <section class="card">
+        <div class="between"><h2 class="eyebrow" style="margin:0">Vanavond</h2>${t.kcal != null ? `<span class="pill">${mealVals(t)}</span>` : ''}</div>
+        <div class="h1" style="font-size:32px;margin-top:8px">${esc(t.name)}</div>
+        ${t.tip ? `<div class="tip">${ICON.bulb}<div><strong>Tip voor je bord:</strong> ${esc(t.tip)}</div></div>` : ''}
+      </section>` : `
+      <section class="card soft"><h2 class="eyebrow" style="margin:0">Vanavond</h2>
+        <p class="muted" style="margin:8px 0 12px">Nog niets gekozen voor vandaag.</p>
+        <a class="btn sm glass" href="#weekmenu">Naar het weekmenu</a></section>`;
+    const days = d.week.days.map((x) => `<a href="#weekmenu" class="day-row${x.today ? ' today' : ''}">${dayRow(x, `<span class="muted">${ICON.chev}</span>`)}</a>`).join('');
+    const stat = (v, unit, lbl) => `<div><div class="num" style="font-size:24px;white-space:nowrap">${nl(v, 0)}<span class="muted" style="font-size:13px"> ${unit}</span></div><div class="small muted">${lbl}</div></div>`;
+    let lifesum;
+    if (n.avg) {
+      const max = Math.max(...n.daily.map((x) => x.energy), 1);
+      const bars = n.daily.map((x, i) => `<div class="bar-col"><div style="height:${Math.round(x.energy / max * 70)}px;background:${i === n.daily.length - 1 ? ACCENT : 'rgba(255,255,255,0.2)'}"></div><span>${'zmdwdvz'[parseDay(x.day).getDay()].toUpperCase()}</span></div>`).join('');
+      lifesum = `
+        <div class="between" style="align-items:baseline"><h2 class="eyebrow" style="margin:0">Uit Lifesum</h2>
+          <span class="small muted">gem. ${n.days} ${n.days === 1 ? 'dag' : 'dagen'} t/m ${shortDate(n.last_day)}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px">
+          ${stat(n.avg.energy, 'kcal', 'energie')}${stat(n.avg.protein, 'g', 'eiwit')}${stat(n.avg.carbs, 'g', 'koolhydraten')}${stat(n.avg.fat, 'g', 'vet')}</div>
+        <div class="bars" role="img" aria-label="Energie per dag, de laatste ${n.days} dagen">${bars}</div>
+        <p class="small muted" style="margin:12px 0 0">Bijgewerkt bij elke import van je Gezondheid-export.</p>`;
+    } else {
+      lifesum = `<h2 class="eyebrow" style="margin:0">Uit Lifesum</h2>
+        <p class="small muted" style="margin:8px 0 0">Nog geen voedingswaarden. Importeer je Gezondheid-export in Instellingen; wat Lifesum naar Gezondheid schrijft, komt dan hier.</p>`;
+    }
+    const top = foodMeals.slice(0, 3).map((m) => mealLink(m)).join('');
     view.innerHTML = `
-      <header><div class="eyebrow">Fase 2</div><h1 class="h1">Voeding</h1></header>
-      <section class="card"><p style="margin:0 0 8px">Hier komen straks je vaste avondmaaltijden, het weekmenu en de boodschappenlijst.</p>
-        <p class="muted small" style="margin:0">Je voedingswaarden uit Lifesum worden nu al bewaard bij elke import en sync.</p></section>`;
+      <header><div class="eyebrow">${['ZO', 'MA', 'DI', 'WO', 'DO', 'VR', 'ZA'][new Date().getDay()]} ${shortDate(isoDay(new Date())).toUpperCase()}</div><h1 class="h1">Voeding</h1></header>
+      ${tonight}
+      <section class="card">
+        <div class="between"><h2 class="eyebrow" style="margin:0">Weekmenu</h2><a class="link accent" href="#weekmenu" style="padding-right:0">Bewerken ${ICON.chev}</a></div>
+        <div style="margin-top:2px">${days}</div>
+        <a class="btn sm glass" href="#boodschappen" style="margin-top:14px">${ICON.list} Boodschappen</a>
+      </section>
+      <section class="card soft">${lifesum}</section>
+      <section class="card">
+        <div class="between"><h2 class="eyebrow" style="margin:0">Avondmaaltijden</h2><span class="small muted">${foodMeals.length}</span></div>
+        ${foodMeals.length ? `<div style="margin-top:4px">${top}</div>
+          <a class="link accent" href="#maaltijden" style="padding-left:0">Alle ${foodMeals.length} maaltijden ${ICON.chev}</a>`
+        : `<p class="small muted" style="margin:8px 0 12px">Nog geen maaltijden. Voeg jullie vaste avondmaaltijden toe.</p>
+          <button class="btn sm glass" id="meal-add">${ICON.plus} Maaltijd toevoegen</button>`}
+      </section>`;
+    bindMealLinks(renderVoeding);
+    const add = $('#meal-add');
+    if (add) add.onclick = () => editMeal({}, renderVoeding);
+  }
+
+  function mealLink(m) {
+    return `<button class="meal-row" data-meal="${m.id}"><span style="min-width:0"><span class="ellipsis" style="display:block;font-size:16px">${esc(m.name)}</span><span class="small muted">${mealVals(m)}</span></span><span class="muted">${ICON.chev}</span></button>`;
+  }
+  function bindMealLinks(after) {
+    view.querySelectorAll('[data-meal]').forEach((b) => {
+      b.onclick = () => editMeal(foodMeals.find((m) => String(m.id) === b.dataset.meal), after);
+    });
+  }
+
+  async function renderWeekmenu() {
+    const d = await api('api/voeding' + (weekStart ? '?week=' + weekStart : ''));
+    foodMeals = d.meals;
+    const wk = d.week;
+    weekStart = wk.start;
+    const rows = wk.days.map((x, i) => `<div class="day-row${x.today ? ' today' : ''}">${dayRow(x,
+      `<button class="icon-btn" data-day="${i}" aria-label="${x.meal ? 'Andere maaltijd' : 'Maaltijd kiezen'} voor ${DOW_LONG[x.dow]} ${shortDate(x.day)}">${x.meal ? ICON.fill : ICON.plus}</button>`)}</div>`).join('');
+    const empty = wk.days.some((x) => !x.meal);
+    view.innerHTML = `
+      <header class="row"><a class="icon-btn" href="#voeding" aria-label="Terug naar Voeding">${ICON.back}</a>
+        <div><div class="eyebrow">Week ${wk.weeknr}</div><h1 class="h1" style="font-size:36px;margin-top:2px">Weekmenu</h1></div></header>
+      <div class="card soft between" style="padding:6px">
+        <button class="icon-btn plain" id="wk-prev" aria-label="Vorige week">${ICON.back}</button>
+        <div class="num" style="font-size:17px;letter-spacing:.08em">${shortDate(wk.start).toUpperCase()} – ${shortDate(wk.end).toUpperCase()}</div>
+        <button class="icon-btn plain" id="wk-next" aria-label="Volgende week">${ICON.chev}</button>
+      </div>
+      <section class="card" style="padding:8px 10px">${rows}</section>
+      <div class="between small muted" style="font-size:14px;padding:0 4px"><span>Gem. avondeten</span>
+        <span style="color:var(--ink)">${wk.avg_kcal != null ? `<strong style="font-weight:600">${nl(wk.avg_kcal, 0)} kcal</strong> · ` : ''}${wk.with_kcal} van ${wk.chosen} met waarden</span></div>
+      ${empty ? `<button class="btn" id="wk-fill">${ICON.fill} Lege dagen invullen</button>
+        <p class="small muted" style="margin:-4px 4px 0;text-align:center">Kiest maaltijden die je de afgelopen twee weken niet at.</p>` : ''}
+      <p class="small" id="wk-err" role="alert" style="color:#ff8a8a;margin:0"></p>`;
+    const shift = (n) => { const t = parseDay(wk.start); t.setDate(t.getDate() + n); weekStart = isoDay(t); renderWeekmenu(); };
+    $('#wk-prev').onclick = () => shift(-7);
+    $('#wk-next').onclick = () => shift(7);
+    view.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => chooseMeal(wk.days[+b.dataset.day]); });
+    const fill = $('#wk-fill');
+    if (fill) fill.onclick = async () => {
+      fill.disabled = true;
+      try { await api('api/menu/invullen', { week: wk.start }); renderWeekmenu(); }
+      catch (e) { $('#wk-err').textContent = e.message; fill.disabled = false; }
+    };
+  }
+  function isoDay(t) { return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
+
+  function openSheet(html, tag = 'div') {
+    closeSheet();
+    const sheet = document.createElement('div');
+    sheet.id = 'sheet';
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<div class="sheet-back" data-close></div><${tag} class="sheet-card card" role="dialog" aria-modal="true" aria-labelledby="sheet-title" id="sheet-card">${html}</${tag}>`;
+    document.body.appendChild(sheet);
+    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+    document.addEventListener('keydown', sheetKey);
+    return sheet;
+  }
+
+  async function chooseMeal(day) {
+    const d = await api('api/voeding?week=' + weekStart);
+    foodMeals = d.meals;
+    const inWeek = {};
+    d.week.days.forEach((x) => { if (x.meal && x.day !== day.day) inWeek[x.meal.id] = x; });
+    let picked = day.meal ? day.meal.id : null;
+    const sheet = openSheet(`
+      <div class="between" style="align-items:flex-start">
+        <div><div class="eyebrow">${DOW_LONG[day.dow]} ${shortDate(day.day)}</div><h2 id="sheet-title" class="h1" style="font-size:32px">Kies een maaltijd</h2></div>
+        <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>
+      <label class="in"><span class="sr">Zoek een maaltijd</span><input type="search" id="pick-q" placeholder="Zoeken" autocomplete="off"></label>
+      <div id="pick-list" style="display:flex;flex-direction:column;gap:2px;margin-top:10px"></div>
+      <button class="btn sm glass" id="pick-new" style="margin-top:12px">${ICON.plus} Nieuwe maaltijd</button>
+      <button class="btn" id="pick-ok" style="margin-top:10px"></button>
+      ${day.meal ? '<button class="link" id="pick-clear" style="width:100%;justify-content:center;font-size:15px">Dag leeg laten</button>' : ''}`);
+    const list = $('#pick-list', sheet), ok = $('#pick-ok', sheet);
+    function draw() {
+      const q = $('#pick-q', sheet).value.trim().toLowerCase();
+      list.innerHTML = foodMeals.filter((m) => m.name.toLowerCase().includes(q)).map((m) => {
+        const w = inWeek[m.id];
+        const tag = w ? `<span class="pill grey">al op ${w.dow} ${parseDay(w.day).getDate()}</span>` : `<span class="small muted" style="white-space:nowrap">${ago(m.last)}</span>`;
+        return `<button class="pick${m.id === picked ? ' on' : ''}${w ? ' dim' : ''}" data-id="${m.id}" aria-pressed="${m.id === picked}"><span style="min-width:0"><span class="ellipsis" style="display:block;font-size:16px">${esc(m.name)}</span><span class="small muted">${mealVals(m)}</span></span>${tag}</button>`;
+      }).join('') || '<p class="small muted" style="margin:8px 4px">Geen maaltijd gevonden.</p>';
+      list.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { picked = +b.dataset.id; draw(); }; });
+      const m = foodMeals.find((x) => x.id === picked);
+      ok.textContent = m ? `Kies ${m.name}` : 'Kies een maaltijd';
+      ok.disabled = !m;
+    }
+    $('#pick-q', sheet).oninput = draw;
+    draw();
+    ok.onclick = async () => { await api('api/menu', { day: day.day, meal_id: picked }); closeSheet(); renderWeekmenu(); };
+    const clear = $('#pick-clear', sheet);
+    if (clear) clear.onclick = async () => { await api('api/menu', { day: day.day, meal_id: null }); closeSheet(); renderWeekmenu(); };
+    $('#pick-new', sheet).onclick = () => editMeal({}, async (saved) => {
+      if (saved) await api('api/menu', { day: day.day, meal_id: saved });
+      renderWeekmenu();
+    });
+  }
+
+  async function renderMeals() {
+    const d = await api('api/voeding');
+    foodMeals = d.meals;
+    view.innerHTML = `
+      <header class="row"><a class="icon-btn" href="#voeding" aria-label="Terug naar Voeding">${ICON.back}</a>
+        <h1 class="h1" style="font-size:36px;margin:0">Maaltijden</h1></header>
+      <label class="in" style="margin:0"><span class="sr">Zoek een maaltijd</span><input type="search" id="meal-q" placeholder="Zoeken" autocomplete="off"></label>
+      <section class="card" style="padding:4px 18px" id="meal-list"></section>
+      <button class="btn" id="meal-add">${ICON.plus} Maaltijd toevoegen</button>`;
+    const draw = () => {
+      const q = $('#meal-q').value.trim().toLowerCase();
+      const ms = foodMeals.filter((m) => m.name.toLowerCase().includes(q));
+      $('#meal-list').innerHTML = ms.map(mealLink).join('') || `<p class="small muted" style="margin:14px 0">${foodMeals.length ? 'Geen maaltijd gevonden.' : 'Nog geen maaltijden.'}</p>`;
+      bindMealLinks(renderMeals);
+    };
+    $('#meal-q').oninput = draw;
+    draw();
+    $('#meal-add').onclick = () => editMeal({}, renderMeals);
+  }
+
+  function editMeal(m, after) {
+    const sheet = openSheet(`
+        <div class="between" style="align-items:flex-start">
+          <h2 id="sheet-title" class="h1" style="font-size:32px;margin:0">${m.id ? 'Maaltijd' : 'Nieuwe maaltijd'}</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button>
+        </div>
+        <label class="in"><span>Naam</span><input name="name" required maxlength="80" value="${esc(m.name || '')}" placeholder="Bijv. Nasi met kip"></label>
+        <label class="in"><span>Ingrediënten <em class="muted">(één per regel)</em></span><textarea name="ingredients" rows="5" placeholder="Rijst&#10;Kipdijfilet&#10;Wokgroente">${esc(m.ingredients || '')}</textarea></label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <label class="in"><span>Mijn portie (kcal)</span><input name="kcal" inputmode="numeric" value="${m.kcal ?? ''}" placeholder="650"></label>
+          <label class="in"><span>Eiwit (g)</span><input name="protein" inputmode="numeric" value="${m.protein ?? ''}" placeholder="40"></label>
+        </div>
+        <label class="in"><span>Tip voor mijn bord</span><textarea name="tip" rows="2" placeholder="Bijv. halve portie rijst, dubbel groente">${esc(m.tip || '')}</textarea></label>
+        ${m.id ? `<p class="small muted" style="margin:12px 0 0">Laatst gegeten: ${ago(m.last)}${m.times ? ` · ${m.times}× in ${new Date().getFullYear()}` : ''}</p>` : ''}
+        <p class="small" id="meal-err" style="color:#ff8a8a;margin:8px 0 0" role="alert"></p>
+        <button class="btn" type="submit" style="margin-top:10px">Opslaan</button>
+        ${m.id ? '<button class="link" type="button" id="meal-del" style="width:100%;justify-content:center;font-size:15px;color:#ff8a8a">Verwijderen</button>' : ''}`, 'form');
+    const form = $('#sheet-card', sheet);
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const body = Object.fromEntries(new FormData(form));
+      if (m.id) body.id = m.id;
+      try { const r = await api('api/maaltijd', body); closeSheet(); after(r.id); }
+      catch (e) { $('#meal-err').textContent = e.message; }
+    };
+    const del = $('#meal-del', sheet);
+    if (del) del.onclick = async () => {
+      if (del.dataset.sure) { await api('api/maaltijd/verwijder', { id: m.id }); closeSheet(); after(null); }
+      else { del.dataset.sure = '1'; del.textContent = 'Zeker weten? Tik nogmaals'; }
+    };
+    if (!m.id) form.elements.name.focus();
+  }
+
+  async function renderShopping() {
+    const d = await api('api/boodschappen' + (weekStart ? '?week=' + weekStart : ''));
+    const groups = d.groups.map((g) => `
+      <section class="card" style="padding:14px 18px 6px"><h2 class="eyebrow" style="margin:0 0 4px">${esc(g.name)}</h2>
+        ${g.items.map((it) => `<label class="shop${it.have ? ' have' : ''}"><input type="checkbox" data-item="${esc(it.key)}"${it.have ? ' checked' : ''}><span class="box" aria-hidden="true">${ICON.check}</span>
+          <span class="grow"><span class="nm">${esc(it.name)}</span>${it.count > 1 ? `<span class="small muted" style="display:block;font-size:12px">${esc(it.meals.join(', ').toLowerCase())}</span>` : ''}</span>
+          <span class="muted" style="font-size:14px">${it.count}×</span></label>`).join('')}
+      </section>`).join('');
+    view.innerHTML = `
+      <header class="row"><a class="icon-btn" href="#voeding" aria-label="Terug naar Voeding">${ICON.back}</a>
+        <div><div class="eyebrow">${shortDate(d.start).toUpperCase()} – ${shortDate(d.end).toUpperCase()} · ${d.meals} ${d.meals === 1 ? 'maaltijd' : 'maaltijden'}</div><h1 class="h1" style="font-size:32px;margin-top:2px">Boodschappen</h1></div></header>
+      <p class="small muted" style="margin:0;font-size:14px;line-height:1.45">Alle ingrediënten van het weekmenu, dubbele samengevoegd. Vink af wat je al in huis hebt; de rest schrijf je op je briefje.</p>
+      ${groups || `<section class="card soft"><p class="muted" style="margin:0 0 12px">${d.meals ? 'De maaltijden van deze week hebben nog geen ingrediënten.' : 'Er staat nog niets in het weekmenu van deze week.'}</p><a class="btn sm glass" href="#weekmenu">Naar het weekmenu</a></section>`}
+      ${d.without.length ? `<p class="small muted" style="margin:0 4px;text-align:center">${esc(d.without.join(', '))} ${d.without.length === 1 ? 'staat' : 'staan'} zonder ingrediënten in het menu.</p>` : ''}`;
+    view.querySelectorAll('[data-item]').forEach((cb) => {
+      cb.onchange = () => {
+        cb.closest('.shop').classList.toggle('have', cb.checked);
+        api('api/boodschappen/vink', { week: d.start, item: cb.dataset.item, have: cb.checked });
+      };
+    });
   }
 
   // ---------- inzicht ----------
+  function energyCard(d, w) {
+    const e = d.energy, last = e[e.length - 1][1], first = e[0][1];
+    const max = Math.max(...e.map((x) => x[1])), min = Math.min(...e.map((x) => x[1]));
+    const lo = Math.max(0, min - (max - min || 200) * 0.6);
+    const n = e.length, W = 310;
+    const bars = e.map((x, i) => {
+      const bw = W / n, h = Math.max(3, (x[1] - lo) / (max - lo || 1) * 54);
+      return `<rect x="${(i * bw + bw * 0.15).toFixed(1)}" y="${(60 - h).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, bw * 0.3).toFixed(1)}" fill="${i === n - 1 ? VIOLET : 'rgba(142,134,255,0.38)'}"/>`;
+    }).join('');
+    const since = e[0][0];
+    const wpts = w.ma.filter((p) => p[0] >= since);
+    return `
+      <section class="card">
+        <h2 class="eyebrow" style="margin:0">Eten en gewicht</h2>
+        <div class="small muted" style="margin-top:4px">Gemiddelde energie per dag, per week</div>
+        <div class="between" style="margin-top:12px;align-items:flex-start">
+          <div><div class="row small muted" style="gap:6px"><span style="width:10px;height:3px;border-radius:2px;background:${ACCENT}"></span>Gewicht</div>
+            <div class="num" style="font-size:28px">${nl(w.last)} <span class="muted" style="font-size:15px">KG</span></div></div>
+          <div style="text-align:right"><div class="row small muted" style="gap:6px;justify-content:flex-end"><span style="width:10px;height:8px;border-radius:2px;background:${VIOLET}"></span>Energie</div>
+            <div class="num" style="font-size:28px">${nl(last, 0)} <span class="muted" style="font-size:15px">KCAL/DAG</span></div>
+            <div class="small violet">${signed(last - first, 0)} kcal sinds ${shortDate(since)}</div></div>
+        </div>
+        ${wpts.length > 1 ? `<div style="margin-top:10px">${lineChart([{ pts: wpts, color: ACCENT }], { h: 110 })}</div>` : ''}
+        <svg width="100%" height="60" viewBox="0 0 ${W} 60" preserveAspectRatio="none" role="img" aria-label="Energie per week, van ${nl(first, 0)} naar ${nl(last, 0)} kcal per dag" style="margin-top:6px">${bars}</svg>
+      </section>`;
+  }
+
   let insightPeriod = 'jaar', insightExercise = 'pushups';
   async function renderInsight() {
     const d = await api('api/inzicht?periode=' + insightPeriod);
@@ -303,6 +570,7 @@
         <div class="between small muted" style="margin-top:6px;font-size:12px">${axis}</div>
         <div class="small muted" style="margin-top:8px;font-size:12px">Dikke lijn: gemiddelde over ${d.window || 7} dagen</div>`}
       </section>
+      ${d.energy && d.energy.length > 1 ? energyCard(d, w) : ''}
       <section class="card soft">
         <div class="between"><div class="eyebrow">12 weken</div><div class="num" style="font-size:22px;white-space:nowrap">${nl(d.consistency.per_week)} <span class="muted" style="font-size:13px">DAGEN/WEEK</span></div></div>
         <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,18px);gap:4px;margin-top:12px" role="img" aria-label="Trainingsdagen in de laatste 12 weken">${cells}</div>

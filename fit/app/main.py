@@ -11,12 +11,13 @@ from urllib.parse import parse_qs, urlparse
 import hasensors
 import health
 import insight
+import meals
 import notify
 import program
 from storage import Store
 from training import Training
 
-VERSION = "0.3.2"
+VERSION = "0.4.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -40,6 +41,7 @@ class App:
         db = "demo.db" if self.demo else "fit.db"
         self.store = Store(os.path.join(DATA, db))
         self.training = Training(self.store)
+        self.meals = meals.Meals(self.store)
         self.importer = health.Importer(self.store, DATA)
         self.sensors = hasensors.SensorSync(self.store)
         if self.demo:
@@ -91,6 +93,8 @@ class App:
             "window": window,
             "weight": insight.series(self.store, "weight", days, since, window),
             "bodyfat": insight.series(self.store, "bodyfat", days, since, window),
+            "energy": meals.energy_weekly(self.store, since or (
+                dt.date.today() - dt.timedelta(days=days - 1) if days else None)),
             "consistency": insight.consistency(self.training),
             "exercises": insight.exercise_progress(self.store),
         }
@@ -118,6 +122,30 @@ class App:
         if kind not in ("weight", "bodyfat", "energy", "protein", "carbs", "fat"):
             raise ValueError("onbekend type")
         return insight.raw_measurements(self.store, kind, int(q.get("dagen", ["14"])[0]))
+
+    def api_food(self, q):
+        wk = self.meals.week(q.get("week", [None])[0])
+        today = next((d for d in wk["days"] if d["today"]), None)
+        return {"meals": self.meals.all(), "week": wk, "tonight": today["meal"] if today else None,
+                "nutrition": meals.nutrition(self.store), "last_import": self.store.get("last_import")}
+
+    def api_shopping(self, q):
+        return self.meals.shopping(q.get("week", [None])[0])
+
+    def post_menu(self, body):
+        return self.meals.set_day(body)
+
+    def post_menu_fill(self, body):
+        return self.meals.fill(body)
+
+    def post_shopping_check(self, body):
+        return self.meals.check(body)
+
+    def post_meal_save(self, body):
+        return self.meals.save(body)
+
+    def post_meal_delete(self, body):
+        return self.meals.delete(body)
 
     def api_import_status(self, q):
         return self.importer.status
@@ -195,9 +223,16 @@ GET_ROUTES = {
     "/api/instellingen": "api_settings",
     "/api/import/status": "api_import_status",
     "/api/metingen": "api_measurements",
+    "/api/voeding": "api_food",
+    "/api/boodschappen": "api_shopping",
 }
 POST_ROUTES = {
     "/api/training/start": "post_session_start",
+    "/api/maaltijd": "post_meal_save",
+    "/api/maaltijd/verwijder": "post_meal_delete",
+    "/api/menu": "post_menu",
+    "/api/menu/invullen": "post_menu_fill",
+    "/api/boodschappen/vink": "post_shopping_check",
     "/api/training/set": "post_session_set",
     "/api/training/klaar": "post_session_finish",
     "/api/training/wissel": "post_swap",

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 – 29 november 2026
+- **Voeding** (nieuw tabblad, volgens het design in het canvas):
+  - **Vanavond:** de maaltijd van vandaag met jouw kcal en eiwit en je tip voor je bord.
+  - **Weekmenu:** per dag een avondmaaltijd kiezen, per week bladeren. *Lege dagen invullen* kiest maaltijden die je de afgelopen twee weken niet at en die die week nog niet op het menu staan.
+  - **Maaltijden:** jullie vaste avondmaaltijden met ingrediënten, jouw portie (kcal, eiwit) en een tip. Je ziet wanneer je een maaltijd het laatst at en hoe vaak dit jaar.
+  - **Boodschappen:** alle ingrediënten van het weekmenu, dubbele samengevoegd en ingedeeld in groente en fruit, vlees en vis, zuivel en eieren, voorraad en overig (op trefwoord). Vink af wat je al in huis hebt.
+  - **Uit Lifesum:** gemiddelde energie, eiwit, koolhydraten en vet van de laatste 7 dagen, met een staaf per dag, via je Gezondheid-export.
+- **Inzicht:** nieuwe kaart *Eten en gewicht* met je gemiddelde kcal per week onder je gewichtslijn.
+
 ## 0.3.2 – 29 november 2026
 - Inzicht → **Alles** begint nu op 1 januari 2024.
 - Vloeiendere grafieken op alle schermen: de lijnen zijn gebogen in plaats van hoekig (zonder door te schieten voorbij de echte waarden), en het gemiddelde loopt over 7 dagen (maand), 14 dagen (jaar) of 28 dagen (alles).
