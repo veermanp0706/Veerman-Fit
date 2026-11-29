@@ -135,14 +135,15 @@ def _pool(group, level, exclude):
     return [k for k, e in EXERCISES.items() if e["group"] == group and lo <= e["level"] <= hi and k not in exclude]
 
 
-def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=None):
+def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=None, rest_s=30):
     """Stelt de oefeningen voor één training samen.
     recent: oefeningen uit de laatste trainingen (worden overgeslagen als er alternatieven zijn)."""
     rng = rng or random.Random()
     level = clamp_level(level)
     if day_type == "D":
         title, keys = DRILLS[drill_index % len(DRILLS)]
-        return {"day": "D", "day_name": "Drill-dag · " + title, "exercises": [item(k, level, sets=2) for k in keys]}
+        return fit_duration({"day": "D", "day_name": "Drill-dag · " + title,
+                             "exercises": [item(k, level, sets=2) for k in keys]}, rest_s)
     spec = DAY_TYPES[day_type]
     chosen = []
     if anchor_due and spec["anchor"]:
@@ -159,10 +160,45 @@ def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=No
     # vaste volgorde volgens de slots, zodat groepen niet door elkaar staan
     order = {g: i for i, g in enumerate(dict.fromkeys(spec["slots"]))}
     chosen.sort(key=lambda k: order.get(EXERCISES[k]["group"], 99))
-    return {"day": day_type, "day_name": spec["name"], "exercises": [item(k, level) for k in chosen]}
+    return fit_duration({"day": day_type, "day_name": spec["name"], "exercises": [item(k, level) for k in chosen]}, rest_s)
 
 
-def swap(plan, index, level, recent=(), rng=None):
+MIN_MINUTES, MAX_MINUTES = 12, 15
+PLAN_VERSION = 2
+
+
+def _ex_seconds(e):
+    per = e["target"] if e["kind"] == "time" else e["target"] * SECONDS_PER_REP.get(e["key"], 3)
+    if e.get("per_side") and e["kind"] == "reps":
+        per *= 2
+    return per
+
+
+def fit_duration(plan, rest_s, lo=MIN_MINUTES, hi=MAX_MINUTES):
+    """Past het aantal sets aan tot de training tussen lo en hi minuten duurt.
+    Eerst sets weghalen bij de langste oefeningen (minimaal 2, zo nodig 1); te kort: sets erbij (max 4)."""
+    ex = plan["exercises"]
+    seconds = lambda: sum(e["sets"] * _ex_seconds(e) for e in ex) + max(0, sum(e["sets"] for e in ex) - 1) * rest_s
+    for floor in (2, 1):
+        while seconds() > hi * 60:
+            cands = [e for e in ex if e["sets"] > floor]
+            if not cands:
+                break
+            max(cands, key=lambda e: (e["sets"], _ex_seconds(e)))["sets"] -= 1
+    while seconds() < lo * 60:
+        cands = [e for e in ex if e["sets"] < 4]
+        if not cands:
+            break
+        e = min(cands, key=lambda e: (e["sets"], _ex_seconds(e)))
+        e["sets"] += 1
+        if seconds() > hi * 60:
+            e["sets"] -= 1
+            break
+    plan["v"] = PLAN_VERSION
+    return plan
+
+
+def swap(plan, index, level, recent=(), rng=None, rest_s=30):
     """Vervangt de oefening op positie index door een andere uit dezelfde groep."""
     rng = rng or random.Random()
     current = plan["exercises"][index]
@@ -175,18 +211,12 @@ def swap(plan, index, level, recent=(), rng=None):
     new = item(rng.choice(pool), level, sets=current["sets"])
     plan = dict(plan, exercises=list(plan["exercises"]))
     plan["exercises"][index] = new
-    return plan
+    return fit_duration(plan, rest_s)
 
 
 def minutes(plan, rest_s):
-    total, n_sets = 0, 0
-    for e in plan["exercises"]:
-        per = e["target"] if e["kind"] == "time" else e["target"] * SECONDS_PER_REP.get(e["key"], 3)
-        if e.get("per_side"):
-            per *= 2 if e["kind"] == "reps" else 1
-        total += e["sets"] * per
-        n_sets += e["sets"]
-    total += max(0, n_sets - 1) * rest_s
+    total = sum(e["sets"] * _ex_seconds(e) for e in plan["exercises"])
+    total += max(0, sum(e["sets"] for e in plan["exercises"]) - 1) * rest_s
     return max(1, round(total / 60))
 
 

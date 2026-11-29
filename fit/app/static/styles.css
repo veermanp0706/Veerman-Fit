@@ -114,3 +114,8 @@ body.in-flow .tabs { display: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* uitleg-blad */
+.sheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-back { position: absolute; inset: 0; background: rgba(4,5,10,.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.sheet-card { position: relative; width: 100%; max-width: 520px; margin: 0 10px calc(var(--safe-bottom) + 10px); max-height: 88vh; overflow-y: auto; background: rgba(20,22,34,.92); }

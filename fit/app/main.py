@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -74,8 +74,9 @@ class App:
         t = self.training
         return {"plan": self.with_media(t.today_plan()), "recent": t.recent(14),
                 "levels": [{"level": n, "describe": program.describe(n)} for n in range(1, program.MAX_LEVEL + 1)],
-                "library": {g: [{"key": k, "name": e["name"], "level": e["level"]} for k, e in program.EXERCISES.items()
-                                if e["group"] == g] for g in program.GROUPS},
+                "library": {g: [{"key": k, "name": e["name"], "level": e["level"], "kind": e["kind"], "tip": e["tip"],
+                                 "per_side": e["per_side"], "target": program.target(k, t.level())}
+                                for k, e in program.EXERCISES.items() if e["group"] == g] for g in program.GROUPS},
                 "groups": program.GROUPS}
 
     def api_insight(self, q):

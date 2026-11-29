@@ -162,18 +162,25 @@
       <header><div class="eyebrow">Programma</div><h1 class="h1">Training</h1></header>
       <section class="card">
         <div class="between"><div class="eyebrow">${esc(d.plan.day_name)}</div><span class="pill">${d.plan.minutes} MIN · NIV. ${d.plan.level}</span></div>
-        <p class="small muted" style="margin:6px 0 0">Tik op ⇄ om een oefening te wisselen voor een andere uit dezelfde groep.</p>
-        <div class="list" style="margin-top:6px">${d.plan.exercises.map((ex, i) => `<div class="item" style="align-items:center"><span class="n">${String(i + 1).padStart(2, '0')}</span><span class="grow">${esc(ex.name)}<span class="small muted" style="display:block">${esc(d.groups[ex.group] || '')}</span></span><span class="val">${setsText(ex)}</span><button class="icon-btn" data-swap="${i}" aria-label="Wissel ${esc(ex.name)}" style="width:36px;height:36px;border-radius:11px">${ICON_SWAP}</button></div>`).join('')}</div>
+        <p class="small muted" style="margin:6px 0 0">Tik op een oefening voor uitleg, of op ⇄ om hem te wisselen voor een andere uit dezelfde groep.</p>
+        <div class="list" style="margin-top:6px">${d.plan.exercises.map((ex, i) => `<div class="item" style="align-items:center"><span class="n">${String(i + 1).padStart(2, '0')}</span><button class="grow" data-info="${esc(ex.key)}" style="all:unset;flex:1;cursor:pointer">${esc(ex.name)}<span class="small muted" style="display:block">${esc(d.groups[ex.group] || '')}</span></button><span class="val">${setsText(ex)}</span><button class="icon-btn" data-swap="${i}" aria-label="Wissel ${esc(ex.name)}" style="width:36px;height:36px;border-radius:11px">${ICON_SWAP}</button></div>`).join('')}</div>
         <button class="btn" id="start" style="margin-top:12px">Start training</button>
       </section>
       <section class="card soft"><div class="eyebrow">Alle oefeningen</div>
-        <p class="small muted" style="margin:6px 0 8px">${Object.values(d.library).reduce((a, l) => a + l.length, 0)} oefeningen zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger en de mariniers.</p>
+        <p class="small muted" style="margin:6px 0 8px">${Object.values(d.library).reduce((a, l) => a + l.length, 0)} oefeningen zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger en de mariniers. Tik op een oefening voor uitleg en animatie.</p>
         ${Object.entries(d.library).map(([g, list]) => `<details style="border-top:1px solid var(--line-2);padding:8px 0"><summary style="cursor:pointer">${esc(d.groups[g])} <span class="muted small">(${list.length})</span></summary>
-          <div class="list" style="margin-top:6px">${list.map((e) => `<div class="item"><span class="grow">${esc(e.name)}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span></div>`).join('')}</div></details>`).join('')}
+          <div class="list" style="margin-top:6px">${list.map((e) => `<button class="item" data-info="${esc(e.key)}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer;align-items:center"><span class="grow">${esc(e.name)}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span><span class="muted" aria-hidden="true">›</span></button>`).join('')}</div></details>`).join('')}
       </section>
       <section class="card soft"><div class="eyebrow">Niveaus</div><p class="small muted" style="margin:6px 0 4px">Tik om van niveau te wisselen.</p>${levels}</section>
       <section class="card soft"><div class="eyebrow">Laatste trainingen</div><div class="list" style="margin-top:8px">${recent}</div></section>`;
     $('#start').onclick = startWorkout;
+    const lib = {};
+    Object.entries(d.library).forEach(([g, list]) => list.forEach((e) => { lib[e.key] = Object.assign({ group: g }, e); }));
+    const inPlan = {};
+    d.plan.exercises.forEach((e) => { inPlan[e.key] = e; });
+    view.querySelectorAll('[data-info]').forEach((b) => {
+      b.onclick = () => showExercise(lib[b.dataset.info], d.groups, inPlan[b.dataset.info]);
+    });
     view.querySelectorAll('[data-swap]').forEach((b) => {
       b.onclick = async () => { try { await api('api/training/wissel', { index: +b.dataset.swap }); renderTraining(); } catch (e) { toast(e.message); } };
     });
@@ -181,6 +188,42 @@
       b.onclick = async () => { await api('api/niveau', { level: +b.dataset.level }); toast(`Niveau ${b.dataset.level} gekozen`); renderTraining(); };
     });
   }
+
+  // ---------- uitleg van één oefening ----------
+  function showExercise(e, groups, planned) {
+    if (!e) return;
+    closeSheet();
+    const unit = e.kind === 'time' ? ' s' : '';
+    const goal = planned
+      ? `Vandaag: ${setsText(planned)}${planned.kind === 'time' ? '' : ' herhalingen'}`
+      : `Doel op jouw niveau: ${e.target}${unit}${e.kind === 'time' ? '' : ' herhalingen'} per set${e.per_side ? ', per kant' : ''}`;
+    const sheet = document.createElement('div');
+    sheet.id = 'sheet';
+    sheet.className = 'sheet';
+    sheet.innerHTML = `
+      <div class="sheet-back" data-close></div>
+      <div class="sheet-card card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+        <div class="between" style="align-items:flex-start">
+          <div><div class="eyebrow">${esc(groups[e.group] || '')} · moeilijkheid ${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</div>
+            <h2 id="sheet-title" class="h1" style="font-size:${e.name.length > 16 ? 32 : 40}px;margin:4px 0 0">${esc(e.name)}</h2></div>
+          <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button>
+        </div>
+        <div class="figure" style="margin-top:14px">${Figures.render(e.key, { still: reduced, label: 'Animatie: ' + e.name })}</div>
+        <p style="font-size:16px;line-height:1.5;margin:14px 0 0">${esc(e.tip)}</p>
+        <div class="pill" style="display:inline-block;margin-top:12px;text-transform:none;letter-spacing:0;font-family:var(--body);font-size:14px;font-weight:500;padding:6px 12px">${esc(goal)}</div>
+      </div>`;
+    document.body.appendChild(sheet);
+    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+    document.addEventListener('keydown', sheetKey);
+    $('.sheet-card [data-close]', sheet).focus();
+  }
+  function sheetKey(ev) { if (ev.key === 'Escape') closeSheet(); }
+  function closeSheet() {
+    const s = $('#sheet');
+    if (s) s.remove();
+    document.removeEventListener('keydown', sheetKey);
+  }
+  window.addEventListener('hashchange', closeSheet);
 
   // ---------- voeding ----------
   async function renderVoeding() {

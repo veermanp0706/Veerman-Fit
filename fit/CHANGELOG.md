@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 – 29 november 2026
+- Elke training duurt nu 12–15 minuten: het aantal sets wordt per training aangepast aan de doelen en je rusttijd. Verander je de rusttijd, dan wordt het plan van vandaag opnieuw passend gemaakt (zolang je nog niet begonnen bent).
+- Training → Alle oefeningen (en de oefeningen van vandaag): tik op een oefening voor uitleg, animatie en je doel.
+
 ## 0.3.0 – 29 november 2026
 - **58 oefeningen** zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger (FM 7-22: Preparation Drill, Conditioning Drills 1–3, 4 for the Core, Hip Stability Drill, ACFT) en de mariniers. Zes groepen: duwen, benen, core, rug, conditie en stabiliteit.
 - **Afwisseling:** vier dagtypes die rouleren (A duwen en core, B benen en conditie, C rug, core en stabiliteit, D drill-dag). Oefeningen uit de laatste twee trainingen komen niet terug; push-up, squat en plank keren als anker geregeld terug.

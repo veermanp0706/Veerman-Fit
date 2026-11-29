@@ -72,14 +72,18 @@ class Training:
     def today_plan(self, fresh=False):
         """Het plan voor vandaag; wordt één keer per dag samengesteld en bewaard."""
         plan = None if fresh else self.s.get(self._plan_key())
-        if plan and plan.get("level") != self.level():
+        started = self.s.one("SELECT 1 FROM sessions WHERE day = ?", (today().isoformat(),))
+        if plan and not started and (plan.get("level") != self.level() or plan.get("v") != program.PLAN_VERSION
+                                     or plan.get("rest") != self.rest()):
             plan = None
         if not plan:
             rot = int(self.s.get("rotation", 0))
             day = program.ROTATION[rot % len(program.ROTATION)]
             drill_index = rot // len(program.ROTATION)
-            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day), drill_index)
+            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day), drill_index,
+                                    rest_s=self.rest())
             plan["level"] = self.level()
+            plan["rest"] = self.rest()
             self.s.set(self._plan_key(), plan)
         prev_values = self._previous_values()
         for e in plan["exercises"]:
@@ -91,7 +95,7 @@ class Training:
         index = int(index)
         if not 0 <= index < len(plan["exercises"]):
             raise ValueError("ongeldige oefening")
-        plan = program.swap(plan, index, self.level(), self._recent_keys())
+        plan = program.swap(plan, index, self.level(), self._recent_keys(), rest_s=self.rest())
         plan.pop("minutes", None)
         plan.pop("rest_s", None)
         self.s.set(self._plan_key(), plan)
