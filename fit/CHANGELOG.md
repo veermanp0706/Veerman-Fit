@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 – 29 november 2026
+- Inzicht → **Alles** begint nu op 1 januari 2024.
+- Vloeiendere grafieken op alle schermen: de lijnen zijn gebogen in plaats van hoekig (zonder door te schieten voorbij de echte waarden), en het gemiddelde loopt over 7 dagen (maand), 14 dagen (jaar) of 28 dagen (alles).
+
 ## 0.3.1 – 29 november 2026
 - Elke training duurt nu 12–15 minuten: het aantal sets wordt per training aangepast aan de doelen en je rusttijd. Verander je de rusttijd, dan wordt het plan van vandaag opnieuw passend gemaakt (zolang je nog niet begonnen bent).
 - Training → Alle oefeningen (en de oefeningen van vandaag): tik op een oefening voor uitleg, animatie en je doel.

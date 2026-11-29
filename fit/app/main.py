@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -81,11 +81,16 @@ class App:
 
     def api_insight(self, q):
         period = q.get("periode", ["jaar"])[0]
-        days = insight.PERIODS.get(period, 365)
+        if period not in insight.PERIODS:
+            period = "jaar"
+        days = insight.PERIODS[period]
+        since = insight.ALL_SINCE if period == "alles" else None
+        window = insight.WINDOW[period]
         return {
             "period": period,
-            "weight": insight.series(self.store, "weight", days),
-            "bodyfat": insight.series(self.store, "bodyfat", days),
+            "window": window,
+            "weight": insight.series(self.store, "weight", days, since, window),
+            "bodyfat": insight.series(self.store, "bodyfat", days, since, window),
             "consistency": insight.consistency(self.training),
             "exercises": insight.exercise_progress(self.store),
         }

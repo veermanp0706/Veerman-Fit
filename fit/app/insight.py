@@ -4,6 +4,8 @@ import datetime as dt
 import program
 
 PERIODS = {"maand": 30, "jaar": 365, "alles": None}
+ALL_SINCE = dt.date(2024, 1, 1)            # "alles" begint op 1 januari 2024
+WINDOW = {"maand": 7, "jaar": 14, "alles": 28}  # dagen voor het voortschrijdend gemiddelde
 
 
 def _daily(store, kind, since=None):
@@ -37,11 +39,12 @@ def _weekly(points):
     return [(k, sum(vs) / len(vs)) for k, vs in sorted(buckets.items())]
 
 
-def series(store, kind, days):
-    since = dt.date.today() - dt.timedelta(days=days - 1) if days else None
-    # voor het voortschrijdend gemiddelde 6 dagen extra meenemen
-    raw = _daily(store, kind, since - dt.timedelta(days=6) if since else None)
-    ma = _moving_avg(raw)
+def series(store, kind, days=None, since=None, window=7):
+    if since is None and days:
+        since = dt.date.today() - dt.timedelta(days=days - 1)
+    # voor het voortschrijdend gemiddelde een venster extra meenemen
+    raw = _daily(store, kind, since - dt.timedelta(days=window - 1) if since else None)
+    ma = _moving_avg(raw, window)
     if since:
         cut = since.isoformat()
         raw = [p for p in raw if p[0] >= cut]

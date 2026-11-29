@@ -44,6 +44,31 @@
 
   // ---------- grafieken ----------
   /** Lijnen met elk een eigen schaal, op een gedeelde tijd-as. */
+  // Vloeiende lijn door de punten: monotone kubische spline (Fritsch-Carlson),
+  // schiet niet door boven of onder de echte waarden.
+  function smoothPath(P) {
+    if (P.length === 1) return `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+    const n = P.length, d = [], m = [];
+    for (let i = 0; i < n - 1; i++) {
+      const dx = P[i + 1][0] - P[i][0];
+      d.push(dx ? (P[i + 1][1] - P[i][1]) / dx : 0);
+    }
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+      const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+      if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+    const f = (v) => v.toFixed(1);
+    let out = `M${f(P[0][0])},${f(P[0][1])}`;
+    for (let i = 0; i < n - 1; i++) {
+      const h = (P[i + 1][0] - P[i][0]) / 3;
+      out += `C${f(P[i][0] + h)},${f(P[i][1] + m[i] * h)} ${f(P[i + 1][0] - h)},${f(P[i + 1][1] - m[i + 1] * h)} ${f(P[i + 1][0])},${f(P[i + 1][1])}`;
+    }
+    return out;
+  }
+
   function lineChart(lines, { w = 310, h = 64, pad = 6 } = {}) {
     const all = lines.flatMap((l) => l.pts.map((p) => parseDay(p[0]).getTime()));
     if (!all.length) return '';
@@ -56,8 +81,8 @@
       const vs = (l.scaleFrom || l.pts).map((p) => p[1]);
       const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
       const Y = (v) => pad + (1 - (v - lo) / span) * (h - 2 * pad);
-      const pts = l.pts.map((p) => `${X(parseDay(p[0]).getTime()).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
-      svg += `<polyline points="${pts}" fill="none" stroke="${l.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+      const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), Y(p[1])]);
+      svg += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
     }
     return svg + '</svg>';
   }
@@ -276,7 +301,7 @@
           { pts: w.ma, color: ACCENT, scaleFrom: w.points },
           { pts: f.ma, color: VIOLET }], { h: 170 })}</div>
         <div class="between small muted" style="margin-top:6px;font-size:12px">${axis}</div>
-        <div class="small muted" style="margin-top:8px;font-size:12px">Dikke lijn: gemiddelde over 7 dagen</div>`}
+        <div class="small muted" style="margin-top:8px;font-size:12px">Dikke lijn: gemiddelde over ${d.window || 7} dagen</div>`}
       </section>
       <section class="card soft">
         <div class="between"><div class="eyebrow">12 weken</div><div class="num" style="font-size:22px;white-space:nowrap">${nl(d.consistency.per_week)} <span class="muted" style="font-size:13px">DAGEN/WEEK</span></div></div>
