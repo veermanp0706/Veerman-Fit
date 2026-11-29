@@ -1,0 +1,25 @@
+name: Fit
+version: "0.1.0"
+slug: veerman_fit
+description: Dagelijkse training zonder apparatuur, streak en voortgang met Apple Gezondheid
+url: https://github.com/veermanp0706/veerman-fit
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8100
+panel_icon: mdi:arm-flex
+panel_title: Fit
+panel_admin: false
+homeassistant_api: true
+ports:
+  8100/tcp: 8100
+ports_description:
+  8100/tcp: Rechtstreekse toegang (thuis en via Tailscale), zonder inlog
+options:
+  demo: false
+schema:
+  demo: bool

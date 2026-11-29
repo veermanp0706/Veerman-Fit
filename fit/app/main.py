@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Fit – web-app voor dagelijkse training. Serveert de frontend en een JSON-API op poort 8100."""
+import datetime as dt
+import json
+import mimetypes
+import os
+import secrets
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import health
+import insight
+import notify
+import program
+from storage import Store
+from training import Training
+
+VERSION = "0.1.0"
+DATA = os.environ.get("DATA_DIR", "/data")
+PORT = int(os.environ.get("PORT", "8100"))
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+MAX_JSON = 5 * 1024 * 1024
+MAX_UPLOAD = 4 * 1024 * 1024 * 1024
+
+
+def load_options():
+    try:
+        with open(os.path.join(DATA, "options.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+class App:
+    def __init__(self):
+        os.makedirs(DATA, exist_ok=True)
+        opts = load_options()
+        self.demo = bool(opts.get("demo")) or os.environ.get("DEMO") == "1"
+        db = "demo.db" if self.demo else "fit.db"
+        self.store = Store(os.path.join(DATA, db))
+        self.training = Training(self.store)
+        self.importer = health.Importer(self.store, DATA)
+        if not self.store.get("sync_token"):
+            self.store.set("sync_token", self.new_token())
+        if self.demo:
+            import demo
+            demo.seed(self.store)
+
+    @staticmethod
+    def with_media(plan):
+        """Voegt per oefening een video toe als static/media/<oefening>.mp4 bestaat."""
+        for ex in plan["exercises"]:
+            if os.path.isfile(os.path.join(STATIC, "media", ex["key"] + ".mp4")):
+                ex["video"] = "media/" + ex["key"] + ".mp4"
+        return plan
+
+    @staticmethod
+    def new_token():
+        return "vf-" + secrets.token_urlsafe(18)
+
+    # --- GET ---------------------------------------------------------------
+    def api_today(self, q):
+        t = self.training
+        streak, longest = t.streaks()
+        weight = insight.series(self.store, "weight", 30)
+        fat = insight.series(self.store, "bodyfat", 30)
+        return {
+            "date": dt.date.today().isoformat(),
+            "day_number": streak + (0 if t.trained_today() else 1),
+            "streak": streak, "longest": longest,
+            "trained_today": t.trained_today(),
+            "week": t.week(),
+            "plan": self.with_media(t.today_plan()),
+            "weight": weight, "bodyfat": fat,
+        }
+
+    def api_training(self, q):
+        t = self.training
+        return {"plan": self.with_media(t.today_plan()), "recent": t.recent(14),
+                "levels": [{"level": n, "minutes": program.minutes(n, t.rest()), "describe": program.describe(n)}
+                           for n in sorted(program.LEVELS)]}
+
+    def api_insight(self, q):
+        period = q.get("periode", ["jaar"])[0]
+        days = insight.PERIODS.get(period, 365)
+        return {
+            "period": period,
+            "weight": insight.series(self.store, "weight", days),
+            "bodyfat": insight.series(self.store, "bodyfat", days),
+            "consistency": insight.consistency(self.training),
+            "exercises": insight.exercise_progress(self.store),
+        }
+
+    def api_settings(self, q):
+        return {
+            "level": self.training.level(),
+            "rest_s": self.training.rest(),
+            "minutes": program.minutes(self.training.level(), self.training.rest()),
+            "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
+            "devices": notify.devices(),
+            "token": self.store.get("sync_token"),
+            "last_sync": self.store.get("last_sync"),
+            "last_import": self.store.get("last_import"),
+            "import": self.importer.status,
+            "version": VERSION,
+            "demo": self.demo,
+        }
+
+    def api_import_status(self, q):
+        return self.importer.status
+
+    # --- POST --------------------------------------------------------------
+    def post_session_start(self, body):
+        return {"id": self.training.start(), "plan": self.with_media(self.training.today_plan())}
+
+    def post_session_set(self, body):
+        self.training.log_set(body["session_id"], body["exercise"], body["set_no"], body["value"])
+        return {"ok": True}
+
+    def post_session_finish(self, body):
+        return self.training.finish(int(body["session_id"]))
+
+    def post_level(self, body):
+        if body.get("snooze"):
+            self.training.snooze()
+            return {"ok": True}
+        return {"level": self.training.set_level(body["level"])}
+
+    def post_settings(self, body):
+        if "level" in body:
+            self.training.set_level(body["level"])
+        if "rest_s" in body:
+            self.store.set("rest_s", max(10, min(180, int(body["rest_s"]))))
+        if "reminder" in body:
+            r = body["reminder"]
+            cur = self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""})
+            for k in ("enabled", "time", "device"):
+                if k in r:
+                    cur[k] = r[k]
+            dt.datetime.strptime(cur["time"], "%H:%M")  # valideert
+            self.store.set("reminder", cur)
+        return self.api_settings({})
+
+    def post_token(self, body):
+        self.store.set("sync_token", self.new_token())
+        return {"token": self.store.get("sync_token")}
+
+    def post_notify_test(self, body):
+        cfg = self.store.get("reminder", {})
+        notify.send(body.get("device") or cfg.get("device"), "Fit", "Testmelding: meldingen werken.")
+        return {"ok": True}
+
+
+APP = None
+
+GET_ROUTES = {
+    "/api/vandaag": "api_today",
+    "/api/training": "api_training",
+    "/api/inzicht": "api_insight",
+    "/api/instellingen": "api_settings",
+    "/api/import/status": "api_import_status",
+}
+POST_ROUTES = {
+    "/api/training/start": "post_session_start",
+    "/api/training/set": "post_session_set",
+    "/api/training/klaar": "post_session_finish",
+    "/api/niveau": "post_level",
+    "/api/instellingen": "post_settings",
+    "/api/instellingen/token": "post_token",
+    "/api/meldingen/test": "post_notify_test",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Fit/" + VERSION
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("FIT_LOG"):
+            super().log_message(fmt, *args)
+
+    # --- helpers ---------------------------------------------------------
+    def send_json(self, obj, status=200):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def error(self, status, message):
+        self.send_json({"fout": message}, status)
+
+    def read_body(self, limit=MAX_JSON):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > limit:
+            raise ValueError("verzoek te groot")
+        return self.rfile.read(length) if length else b""
+
+    def path_only(self):
+        # Ingress zet de app onder een prefix; alles vanaf /api of het bestand telt.
+        p = urlparse(self.path)
+        return p.path, parse_qs(p.query)
+
+    # --- GET ---------------------------------------------------------------
+    def do_GET(self):
+        path, q = self.path_only()
+        try:
+            if path in GET_ROUTES:
+                return self.send_json(getattr(APP, GET_ROUTES[path])(q))
+            return self.static(path)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            return self.error(500, str(e))
+
+    def static(self, path):
+        rel = "index.html" if path in ("", "/") else path.lstrip("/")
+        full = os.path.normpath(os.path.join(STATIC, rel))
+        if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
+            return self.error(404, "niet gevonden")
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        if full.endswith(".webmanifest"):
+            ctype = "application/manifest+json"
+        with open(full, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") or "javascript" in ctype else ""))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    # --- POST --------------------------------------------------------------
+    def do_POST(self):
+        path, q = self.path_only()
+        try:
+            if path == "/api/gezondheid":
+                return self.health_sync(q)
+            if path == "/api/import":
+                return self.health_import()
+            if path not in POST_ROUTES:
+                return self.error(404, "niet gevonden")
+            raw = self.read_body()
+            body = json.loads(raw or b"{}")
+            return self.send_json(getattr(APP, POST_ROUTES[path])(body))
+        except (KeyError, ValueError, TypeError) as e:
+            return self.error(400, str(e))
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            return self.error(500, str(e))
+
+    def health_sync(self, q):
+        token = APP.store.get("sync_token")
+        given = (self.headers.get("Authorization", "").replace("Bearer", "").strip()
+                 or self.headers.get("X-Token", "") or q.get("token", [""])[0])
+        if not token or not secrets.compare_digest(given, token):
+            self.read_body()
+            return self.error(401, "ongeldig of ontbrekend token")
+        raw = self.read_body()
+        try:
+            payload = json.loads(raw)
+        except ValueError:
+            return self.error(400, "geen geldige JSON")
+        return self.send_json(health.sync(APP.store, payload))
+
+    def health_import(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            return self.error(400, "geen bestand ontvangen")
+        if length > MAX_UPLOAD:
+            return self.error(413, "bestand te groot")
+        try:
+            APP.importer.receive(self.rfile, length)
+        except RuntimeError as e:
+            self.close_connection = True
+            return self.error(409, str(e))
+        return self.send_json(APP.importer.status)
+
+
+def main():
+    global APP
+    APP = App()
+    notify.Reminder(APP.store, APP.training).start()
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server.daemon_threads = True
+    print("Fit {} luistert op poort {}{}".format(VERSION, PORT, " (demo)" if APP.demo else ""))
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

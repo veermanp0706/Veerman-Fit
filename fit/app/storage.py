@@ -1,0 +1,85 @@
+"""SQLite-opslag in /data. Eén verbinding, beschermd met een lock."""
+import json
+import sqlite3
+import threading
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    day        TEXT NOT NULL,          -- lokale datum JJJJ-MM-DD
+    level      INTEGER NOT NULL,
+    started    TEXT NOT NULL,          -- ISO, lokale tijd
+    finished   TEXT,                   -- NULL = niet afgerond
+    duration_s INTEGER
+);
+CREATE INDEX IF NOT EXISTS sessions_day ON sessions(day);
+CREATE TABLE IF NOT EXISTS sets (
+    session_id INTEGER NOT NULL REFERENCES sessions(id),
+    exercise   TEXT NOT NULL,
+    set_no     INTEGER NOT NULL,
+    value      INTEGER NOT NULL,       -- herhalingen of seconden
+    PRIMARY KEY (session_id, exercise, set_no)
+);
+CREATE TABLE IF NOT EXISTS measurements (
+    type   TEXT NOT NULL,              -- weight, bodyfat, energy, protein, carbs, fat
+    ts     TEXT NOT NULL,              -- UTC ISO, op de seconde
+    day    TEXT NOT NULL,              -- lokale datum
+    value  REAL NOT NULL,
+    source TEXT NOT NULL,              -- import of sync
+    PRIMARY KEY (type, ts, value)
+);
+CREATE INDEX IF NOT EXISTS measurements_day ON measurements(type, day);
+"""
+
+
+class Store:
+    def __init__(self, path):
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.lock = threading.Lock()
+        with self.lock:
+            self.db.executescript(SCHEMA)
+            self.db.commit()
+
+    def query(self, sql, args=()):
+        with self.lock:
+            return [dict(r) for r in self.db.execute(sql, args).fetchall()]
+
+    def one(self, sql, args=()):
+        rows = self.query(sql, args)
+        return rows[0] if rows else None
+
+    def execute(self, sql, args=()):
+        with self.lock:
+            cur = self.db.execute(sql, args)
+            self.db.commit()
+            return cur.lastrowid
+
+    def executemany(self, sql, rows):
+        """Geeft het aantal echt ingevoegde/gewijzigde rijen terug."""
+        with self.lock:
+            before = self.db.total_changes
+            self.db.executemany(sql, rows)
+            self.db.commit()
+            return self.db.total_changes - before
+
+    def get(self, key, default=None):
+        row = self.one("SELECT value FROM settings WHERE key = ?", (key,))
+        if row is None:
+            return default
+        try:
+            return json.loads(row["value"])
+        except ValueError:
+            return default
+
+    def set(self, key, value):
+        self.execute(
+            "INSERT INTO settings(key, value) VALUES(?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, json.dumps(value)),
+        )
