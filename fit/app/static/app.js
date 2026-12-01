@@ -748,13 +748,52 @@
 
   // ---------- training-flow ----------
   let audio;
-  function beep(freq = 880, ms = 150) {
+  function beep(freq = 1000, ms = 140, vol = 0.5) {
     if (!audio) return;
-    const o = audio.createOscillator(), g = audio.createGain();
+    try { if (audio.state === 'suspended') audio.resume(); } catch { /* */ }
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square';
     o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
-    g.gain.setValueAtTime(0.25, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + ms / 1000);
-    o.start(); o.stop(audio.currentTime + ms / 1000);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.01);
+    g.gain.setValueAtTime(vol * 0.35, t + ms / 1000 - 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    o.start(t); o.stop(t + ms / 1000 + 0.02);
+  }
+  /** Aftellen: vanaf 5 s elke seconde een kort piepje, bij 0 een lange piep. */
+  function countdown() {
+    let last = null;
+    return (left) => {
+      const sec = Math.ceil(left - 0.001);
+      if (sec === last) return;
+      if (last !== null && sec < last) {
+        if (sec >= 1 && sec <= 5) beep(1000, 140);
+        else if (sec <= 0 && last > 0) beep(1400, 800);
+      }
+      last = sec;
+    };
+  }
+  /** Een knop die na een tik even niets doet, zodat een dubbele tik geen set overslaat. */
+  function guard(el, fn, wait = 0) {
+    const ready = Date.now() + wait;
+    el.onclick = (ev) => {
+      if (Date.now() < ready || el.dataset.busy) return;
+      el.dataset.busy = '1';
+      el.classList.add('busy');
+      Promise.resolve(fn(ev)).finally(() => { setTimeout(() => { delete el.dataset.busy; el.classList.remove('busy'); }, 400); });
+    };
+  }
+  // sets bewaren op de achtergrond, zodat het scherm direct doorgaat
+  const saveQueue = [];
+  let saving = false;
+  async function flushSets() {
+    if (saving) return;
+    saving = true;
+    while (saveQueue.length) {
+      try { await api('api/training/set', saveQueue[0]); saveQueue.shift(); }
+      catch (e) { toast('Opslaan mislukt, ik probeer het opnieuw'); await new Promise((r) => setTimeout(r, 3000)); }
+    }
+    saving = false;
   }
 
   async function startWorkout() {
@@ -841,27 +880,27 @@
       const show = () => { $('#val').textContent = value; };
       $('#dec').onclick = () => { value = Math.max(0, value - 1); show(); };
       $('#inc').onclick = () => { value += 1; show(); };
-      $('#main').onclick = () => completeSet(ex, value);
+      guard($('#main'), () => completeSet(ex, value), 700);
     } else {
-      $('#main').onclick = () => {
+      guard($('#main'), () => {
         if (!running) {
           running = true; t0 = Date.now();
           $('#main').textContent = 'Klaar';
           clearInterval(flow.tick);
-          let warned = false;
+          const cd = countdown();
           flow.tick = setInterval(() => {
             updateElapsed();
             const el = (Date.now() - t0) / 1000, left = ex.target - el;
             $('#val').textContent = left > 0 ? mmss(Math.ceil(left)) : '+' + Math.floor(-left);
             $('#val').style.color = left > 0 ? '' : ACCENT;
-            if (!warned && left <= 0) { warned = true; beep(1046, 400); }
-          }, 250);
-        } else {
-          completeSet(ex, Math.round((Date.now() - t0) / 1000));
+            cd(left);
+          }, 100);
+          return new Promise((r) => setTimeout(r, 1000)); // niet per ongeluk meteen 'Klaar'
         }
-      };
+        return completeSet(ex, Math.round((Date.now() - t0) / 1000));
+      }, 700);
     }
-    $('#skip').onclick = () => { flow.i += 1; flow.s = 1; next(true); };
+    guard($('#skip'), () => { flow.i += 1; flow.s = 1; next(true); }, 700);
     const sw = $('#swap');
     if (sw) sw.onclick = async () => {
       try {
@@ -872,11 +911,10 @@
     };
   }
 
-  async function completeSet(ex, value) {
+  function completeSet(ex, value) {
     stopTimers();
-    try {
-      await api('api/training/set', { session_id: flow.sid, exercise: ex.key, set_no: flow.s, value });
-    } catch (e) { toast('Opslaan mislukt: ' + e.message); }
+    saveQueue.push({ session_id: flow.sid, exercise: ex.key, set_no: flow.s, value });
+    flushSets();
     (flow.done[ex.key] = flow.done[ex.key] || []).push(value);
     if (flow.s < ex.sets) flow.s += 1; else { flow.i += 1; flow.s = 1; }
     next(false);
@@ -891,7 +929,7 @@
   function renderRest() {
     stopTimers();
     const ex = flow.plan.exercises[flow.i];
-    let total = flow.plan.rest_s, end = Date.now() + total * 1000, warned = false;
+    let total = flow.plan.rest_s, end = Date.now() + total * 1000, cd = countdown(), over = false;
     const C = 2 * Math.PI * 118;
     view.innerHTML = `${topBar()}
       <div style="display:flex;flex-direction:column;align-items:center;margin-top:24px">
@@ -914,7 +952,7 @@
       </section>
       <div class="flow-bottom">
         <button class="btn big ghost" id="skiprest">Rust overslaan</button>
-        <div class="small muted" style="padding:10px">Een piepje 3 seconden voor het einde</div>
+        <div class="small muted" style="padding:10px">Piepjes vanaf 5 seconden, een lange piep bij 0</div>
       </div>`;
     bindTop();
     const tick = () => {
@@ -922,18 +960,19 @@
       const left = Math.max(0, (end - Date.now()) / 1000);
       $('#left').textContent = mmss(Math.ceil(left));
       $('#arc').setAttribute('stroke-dasharray', `${(left / total) * C} ${C}`);
-      if (!warned && left <= 3) { warned = true; beep(880, 150); }
-      if (left <= 0) { beep(1318, 350); renderWork(); }
+      cd(left);
+      if (left <= 0 && !over) { over = true; renderWork(); }
     };
-    flow.tick = setInterval(tick, 200);
-    const adjust = (s) => { end += s * 1000; total = Math.max(5, total + s); $('#of').textContent = 'van ' + mmss(total); if (s > 0) warned = false; };
+    flow.tick = setInterval(tick, 100);
+    const adjust = (s) => { end += s * 1000; total = Math.max(5, total + s); $('#of').textContent = 'van ' + mmss(total); cd = countdown(); };
     $('#less').onclick = () => adjust(-15);
     $('#more').onclick = () => adjust(15);
-    $('#skiprest').onclick = () => renderWork();
+    guard($('#skiprest'), () => renderWork(), 700);
   }
 
   async function finishWorkout() {
     stopTimers();
+    for (let t = 0; (saveQueue.length || saving) && t < 100; t++) await new Promise((r) => setTimeout(r, 200));
     let s;
     try { s = await api('api/training/klaar', { session_id: flow.sid }); } catch (e) { toast(e.message); return endFlow(); }
     const sg = s.suggestion;

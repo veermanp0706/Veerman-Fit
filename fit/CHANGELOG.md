@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1 – 1 december 2026
+- **Set-knop betrouwbaar:** een set wordt direct afgemeld en op de achtergrond opgeslagen (bij een trage verbinding probeert de app het opnieuw). Een dubbele tik telt niet meer dubbel, en een tik die bedoeld was voor *Rust overslaan* meldt niet per ongeluk de volgende set af.
+- **Duidelijkere piepjes** bij de timer van een set en bij rust: vanaf 5 seconden elke seconde een kort piepje, bij 0 een lange piep.
+- **Stokfiguren nagelopen en gerepareerd:**
+  - Push-ups (alle varianten): de handen blijven op hun plek en de ellebogen buigen naar achteren-boven; je zakt tot vlak boven de grond.
+  - Hand-release, pike push-up, schoudertikken en Spiderman push-up kloppen nu met de uitleg.
+  - Beenheffen, gebogen beenheffen en flutter kicks: armen langs je lichaam in plaats van boven je hoofd.
+  - Y-T-W en omgekeerde sneeuwengel worden van bovenaf getoond, zodat je de armstanden ziet.
+  - Fire hydrant: de knie gaat opzij in plaats van naar achteren. Zijwaartse lunge en half-squat zijwaarts in vooraanzicht, met beide benen even goed zichtbaar.
+  - Prone row: de ellebogen gaan naar achteren zonder door de vloer.
+  - Alle bewegingen draaien nu in een boog in plaats van recht door het lichaam te schuiven.
+
 ## 0.4.0 – 29 november 2026
 - **Voeding** (nieuw tabblad, volgens het design in het canvas):
   - **Vanavond:** de maaltijd van vandaag met jouw kcal en eiwit en je tip voor je bord.

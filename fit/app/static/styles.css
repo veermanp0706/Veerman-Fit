@@ -157,3 +157,6 @@ body.in-flow .tabs { display: none; }
 .nm { font-size: 16px; }
 .btn.sm .ico { width: 20px; height: 20px; }
 .link.accent { color: var(--accent); }
+button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.btn:active { transform: scale(.98); }
+.btn.busy { opacity: .7; }
