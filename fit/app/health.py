@@ -14,9 +14,20 @@ HK_TYPES = {
     "HKQuantityTypeIdentifierDietaryProtein": "protein",
     "HKQuantityTypeIdentifierDietaryCarbohydrates": "carbs",
     "HKQuantityTypeIdentifierDietaryFatTotal": "fat",
+    "HKQuantityTypeIdentifierDietaryFiber": "fiber",
+    "HKQuantityTypeIdentifierDietarySugar": "sugar",
+    "HKQuantityTypeIdentifierDietaryFatSaturated": "satfat",
+    "HKQuantityTypeIdentifierDietarySodium": "sodium",
+    "HKQuantityTypeIdentifierDietaryPotassium": "potassium",
+    "HKQuantityTypeIdentifierDietaryCholesterol": "cholesterol",
+    "HKQuantityTypeIdentifierDietaryWater": "water",
 }
+DIETARY_PREFIX = "HKQuantityTypeIdentifierDietary"
 
 INSERT = "INSERT OR IGNORE INTO measurements(type, ts, day, value, source) VALUES(?, ?, ?, ?, ?)"
+# import: onthoudt ook de app die de waarde schreef (sourceName); bestaande rijen houden hun status
+INSERT_APP = ("INSERT INTO measurements(type, ts, day, value, source, app) VALUES(?, ?, ?, ?, ?, ?) "
+              "ON CONFLICT(type, ts, value) DO UPDATE SET app = excluded.app WHERE measurements.app = ''")
 
 _NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
 
@@ -52,6 +63,10 @@ def normalize(kind, value, unit=""):
         value *= 100            # Apple bewaart vet als fractie (0,214)
     elif kind == "energy" and unit == "kj":
         value /= 4.184
+    elif kind in ("sodium", "potassium", "cholesterol") and unit == "g":
+        value *= 1000           # bewaren in mg
+    elif kind == "water" and unit == "l":
+        value *= 1000           # bewaren in ml
     return round(value, 3)
 
 
@@ -116,7 +131,8 @@ class Importer:
                 with z.open(name) as f:
                     self._iter(_Counter(f, st), st)
             result = {"at": dt.datetime.now().replace(microsecond=0).isoformat(),
-                      "counts": st["counts"], "new": st["new"], "first_day": self._first_day()}
+                      "counts": st["counts"], "new": st["new"], "first_day": self._first_day(),
+                      "survey": st.get("survey")}
             self.store.set("last_import", result)
             self.status = {"state": "done", **result}
         except Exception as e:  # noqa: BLE001 - fout tonen in de app
@@ -138,31 +154,111 @@ class Importer:
         return max(cands, key=lambda i: i.file_size).filename
 
     def _iter(self, f, st):
-        batch, root = [], None
+        batch, root, in_corr = [], None, 0
+        sv = Survey()
         for event, el in ET.iterparse(f, events=("start", "end")):
             if root is None and event == "start":
                 root = el
                 continue
+            if el.tag == "Correlation":
+                if event == "start":
+                    in_corr += 1
+                else:
+                    in_corr -= 1
+                    sv.correlation(el)
+                    el.clear()
+                continue
             if event != "end" or el.tag != "Record":
                 continue
-            kind = HK_TYPES.get(el.get("type"))
+            htype = el.get("type") or ""
+            if htype.startswith(DIETARY_PREFIX):
+                sv.record(el, nested=in_corr > 0)
+            kind = HK_TYPES.get(htype)
             if kind:
                 try:
                     when = parse_date(el.get("startDate"))
                     value = normalize(kind, float(el.get("value")), el.get("unit"))
-                    batch.append(row(kind, when, value, "import"))
+                    batch.append(row(kind, when, value, "import") + ((el.get("sourceName") or "")[:60],))
                     st["counts"][kind] = st["counts"].get(kind, 0) + 1
                 except (TypeError, ValueError):
                     pass
             el.clear()
-            root.clear()
+            if not in_corr:
+                root.clear()
             if len(batch) >= 2000:
-                st["new"] += self.store.executemany(INSERT, batch)
+                st["new"] += self.store.executemany(INSERT_APP, batch)
                 batch = []
                 time.sleep(0)  # andere verzoeken voorrang geven
         if batch:
-            st["new"] += self.store.executemany(INSERT, batch)
+            st["new"] += self.store.executemany(INSERT_APP, batch)
+        report = sv.report()
+        self.store.set("health_survey", report)
+        st["survey"] = report
 
     def _first_day(self):
         r = self.store.one("SELECT MIN(day) AS d FROM measurements")
         return r["d"] if r else None
+
+
+# --- wat staat er aan voeding in de export? ------------------------------------------
+
+class Survey:
+    """Verzamelt tijdens de import wat voedingsapps (zoals Lifesum) naar Gezondheid schrijven:
+    welke voedingsstoffen, met welke extra gegevens (metadata), of ze per product gegroepeerd zijn
+    (HKCorrelationTypeIdentifierFood) en op welke tijdstippen, zodat we zien of maaltijden te herkennen zijn."""
+    SAMPLES = 6
+
+    def __init__(self):
+        self.types = {}          # type -> bron -> {n, nested, first, last}
+        self.meta = {}           # metadata-sleutel -> {n, samples}
+        self.corr = {"n": 0, "children": 0, "sources": {}, "meta": {}}
+        self.times = {}          # (bron, dag) -> set(tijdstippen) voor energie, laatste 90 dagen
+        self.cut = (dt.date.today() - dt.timedelta(days=90)).isoformat()
+
+    @staticmethod
+    def _meta_add(store, key, value, limit):
+        m = store.setdefault(key, {"n": 0, "samples": []})
+        m["n"] += 1
+        if value and value not in m["samples"] and len(m["samples"]) < limit:
+            m["samples"].append(value[:80])
+
+    def record(self, el, nested):
+        t = el.get("type")[len(DIETARY_PREFIX):]
+        src = (el.get("sourceName") or "?")[:60]
+        start = el.get("startDate") or ""
+        d = self.types.setdefault(t, {}).setdefault(src, {"n": 0, "nested": 0, "first": start, "last": start,
+                                                         "unit": el.get("unit") or ""})
+        d["n"] += 1
+        d["nested"] += 1 if nested else 0
+        d["first"], d["last"] = min(d["first"], start), max(d["last"], start)
+        for m in el.iter("MetadataEntry"):
+            self._meta_add(self.meta, m.get("key") or "?", m.get("value") or "", self.SAMPLES)
+        if t == "EnergyConsumed" and not nested and start[:10] >= self.cut:
+            self.times.setdefault((src, start[:10]), set()).add(start[11:16])
+
+    def correlation(self, el):
+        if el.get("type") != "HKCorrelationTypeIdentifierFood":
+            return
+        c = self.corr
+        c["n"] += 1
+        src = (el.get("sourceName") or "?")[:60]
+        c["sources"][src] = c["sources"].get(src, 0) + 1
+        c["children"] += sum(1 for x in el if x.tag == "Record")
+        for m in el.findall("MetadataEntry"):
+            self._meta_add(c["meta"], m.get("key") or "?", m.get("value") or "", self.SAMPLES)
+
+    def report(self):
+        per_src = {}
+        hours = {}
+        for (src, day), ts in self.times.items():
+            per_src.setdefault(src, []).append(len(ts))
+            for t in ts:
+                h = int(t[:2]) if t[:2].isdigit() else 0
+                hours.setdefault(src, [0] * 24)[h] += 1
+        energy_times = {src: {"days": len(v), "avg_times_per_day": round(sum(v) / len(v), 1),
+                              "hours": hours.get(src, [0] * 24)} for src, v in per_src.items()}
+        return {"at": dt.datetime.now().replace(microsecond=0).isoformat(),
+                "nutrients": self.types, "record_metadata": self.meta,
+                "food_groups": {**self.corr, "avg_items": round(self.corr["children"] / self.corr["n"], 1)
+                                if self.corr["n"] else 0},
+                "energy_times_90d": energy_times}

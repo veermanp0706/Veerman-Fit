@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 – 5 december 2026
+- **Import onderzoekt je voedingsgegevens:** na het importeren van je Gezondheid-export toont Instellingen onder *Voeding in je export* wat apps zoals Lifesum naar Gezondheid schrijven: welke voedingsstoffen, of er productnamen en extra gegevens (zoals het type maaltijd) bij staan, en op hoeveel tijdstippen per dag. Met *Kopieer rapport* kun je het geheel delen. Dit is de basis voor *Voeding per maaltijd*.
+- De import onthoudt nu uit welke app een meting komt, en leest ook vezels, suiker, verzadigd vet, natrium, kalium, cholesterol en water in.
+
 ## 0.5.0 – 5 december 2026
 - **Trainingen in balans: 3-daagse cyclus** *Bovenlijf → Benen → Core en conditie*, steeds herhaald. Elke spiergroep komt zo 2–3× per week aan bod met minstens 48 uur rust, en duwen en rug zijn ongeveer gelijk verdeeld (gebaseerd op de meta-analyse van Schoenfeld e.a.: minstens 2× per week per spiergroep, ±10 sets per week).
   - Bovenlijf: 2× duwen, 2× rug, core, stabiliteit. Benen: squat, lunge, heup/hamstring, kuit of explosief, core, stabiliteit. Core en conditie: 3× core, 2× conditie, rug.

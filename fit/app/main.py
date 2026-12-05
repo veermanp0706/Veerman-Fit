@@ -18,7 +18,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")

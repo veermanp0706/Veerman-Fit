@@ -65,6 +65,8 @@ class Store:
             if "status" not in mcols:  # sinds 0.3.0: 'ok', 'afwijkend' of 'verborgen'
                 self.db.execute("ALTER TABLE measurements ADD COLUMN status TEXT NOT NULL DEFAULT 'ok'")
                 self.db.execute("ALTER TABLE measurements ADD COLUMN added TEXT")
+            if "app" not in mcols:
+                self.db.execute("ALTER TABLE measurements ADD COLUMN app TEXT NOT NULL DEFAULT ''")
             self.db.commit()
 
     def query(self, sql, args=()):

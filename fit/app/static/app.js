@@ -789,6 +789,7 @@
           <label class="btn glass sm" style="margin-top:10px;width:auto;display:inline-flex;padding:0 16px;text-transform:none;letter-spacing:0;font-family:var(--body);font-size:14px;font-weight:500">
             ${ICON.upload} Export uploaden (.zip)<input type="file" id="imp-file" accept=".zip,application/zip" hidden></label>
         </div>
+        ${li && li.survey ? surveyView(li.survey) : ''}
       </section>
 
       <div class="eyebrow" style="margin-top:10px">Metingen</div>
@@ -805,6 +806,12 @@
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
     $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
+    const sc = $('#survey-copy');
+    if (sc) sc.onclick = async () => {
+      const text = JSON.stringify(d.last_import.survey, null, 1);
+      try { await navigator.clipboard.writeText(text); toast('Rapport gekopieerd'); }
+      catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Rapport gekopieerd'); }
+    };
     $('#rem-on').onchange = (e) => save({ reminder: { enabled: e.target.checked, device: $('#rem-dev').value } });
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
     $('#rem-dev').onchange = (e) => save({ reminder: { device: e.target.value } });
@@ -867,6 +874,30 @@
     xhr.onerror = () => toast('Upload mislukt');
     showProgress(0, 'Uploaden…');
     xhr.send(file);
+  }
+
+  // Wat schrijven voedingsapps naar Gezondheid? (tijdelijk, om Voeding per maaltijd op te bouwen)
+  const NUTR_NL = { EnergyConsumed: 'Energie', Protein: 'Eiwit', Carbohydrates: 'Koolhydraten', FatTotal: 'Vet', Fiber: 'Vezels', Sugar: 'Suiker',
+    FatSaturated: 'Verzadigd vet', FatMonounsaturated: 'Enkelv. onverz. vet', FatPolyunsaturated: 'Meerv. onverz. vet', Sodium: 'Natrium', Potassium: 'Kalium',
+    Cholesterol: 'Cholesterol', Water: 'Water', Calcium: 'Calcium', Iron: 'IJzer', Caffeine: 'Cafeïne' };
+  function surveyView(sv) {
+    const rows = Object.entries(sv.nutrients || {}).map(([t, bySrc]) => Object.entries(bySrc).map(([src, d]) =>
+      `<div class="item"><span class="grow">${esc(NUTR_NL[t] || t)}<span class="small muted" style="display:block">${esc(src)} · ${esc(d.unit)} · ${esc((d.first || '').slice(0, 10))} t/m ${esc((d.last || '').slice(0, 10))}</span></span><span class="val">${d.n.toLocaleString('nl-NL')}</span></div>`).join('')).join('');
+    const meta = Object.entries(sv.record_metadata || {});
+    const fg = sv.food_groups || {};
+    const times = Object.entries(sv.energy_times_90d || {});
+    return `
+      <div class="field" style="display:block;padding:14px 0">
+        <div style="font-size:16px">Voeding in je export</div>
+        <div class="small muted" style="margin-top:2px">Wat apps zoals Lifesum naar Gezondheid schrijven. Hiermee bepalen we wat Voeding per maaltijd kan tonen.</div>
+        <div class="list" style="margin-top:8px">${rows || '<p class="small muted">Geen voedingsgegevens gevonden.</p>'}</div>
+        <div class="small" style="margin-top:10px;line-height:1.5">
+          <div><strong>Productnamen:</strong> ${fg.n ? `ja, ${fg.n.toLocaleString('nl-NL')} producten (${esc(Object.keys(fg.sources).join(', '))})${fg.meta && fg.meta.HKFoodType ? ', bijv. ' + esc(fg.meta.HKFoodType.samples.slice(0, 3).join(', ')) : ''}` : 'nee'}</div>
+          <div><strong>Extra gegevens:</strong> ${meta.length ? meta.map(([k, m]) => `${esc(k)} (${m.n}×${m.samples.length ? ': ' + esc(m.samples.slice(0, 3).join(', ')) : ''})`).join('; ') : 'geen'}</div>
+          ${times.map(([src, t]) => `<div><strong>Tijdstippen ${esc(src)}:</strong> gem. ${nl(t.avg_times_per_day)} per dag (laatste 90 dagen)</div>`).join('')}
+        </div>
+        <button class="chip" id="survey-copy" style="margin-top:10px">Kopieer rapport</button>
+      </div>`;
   }
 
   function pollImport() {
