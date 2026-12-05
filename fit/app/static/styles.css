@@ -160,3 +160,25 @@ body.in-flow .tabs { display: none; }
 button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .btn:active { transform: scale(.98); }
 .btn.busy { opacity: .7; }
+.cycle { display: flex; gap: 6px; margin-top: 12px; }
+.cycle span { flex: 1; text-align: center; padding: 8px 2px; border-radius: 12px; background: rgba(255,255,255,.05); font-family: var(--cond); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cycle span.on { background: rgba(198,244,50,.14); outline: 1.5px solid var(--accent); color: var(--accent); }
+.quiet { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); cursor: pointer; }
+.quiet.on { background: rgba(142,134,255,.12); border-color: rgba(142,134,255,.3); }
+.quiet .switch input:checked + span { background: var(--violet); }
+.tag { display: inline-flex; align-items: center; gap: 4px; font-family: var(--cond); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.tag.jump { background: rgba(255,170,80,.14); color: #FFB870; }
+.tag.stil { background: rgba(142,134,255,.14); color: var(--violet); }
+.chip.violet-chip { border-color: var(--violet); background: rgba(142,134,255,.14); }
+.bal { padding: 9px 0; border-top: 1px solid var(--line-2); }
+.bal:first-child { border-top: 0; }
+.bal-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); margin-top: 7px; }
+.bal-bar div { height: 100%; border-radius: 4px; }
+.bal-bar i { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); opacity: .7; }
+.chip { display: inline-flex; align-items: center; gap: 6px; }
+.chip.on.violet-chip { background: rgba(142,134,255,.18); color: var(--ink); border-color: var(--violet); }
+.quiet .switch input:checked + span::after { background: var(--ink); }
+.axis-chart { display: block; overflow: visible; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 14px; border-radius: 2px; }

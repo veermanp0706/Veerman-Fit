@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 – 5 december 2026
+- **Trainingen in balans: 3-daagse cyclus** *Bovenlijf → Benen → Core en conditie*, steeds herhaald. Elke spiergroep komt zo 2–3× per week aan bod met minstens 48 uur rust, en duwen en rug zijn ongeveer gelijk verdeeld (gebaseerd op de meta-analyse van Schoenfeld e.a.: minstens 2× per week per spiergroep, ±10 sets per week).
+  - Bovenlijf: 2× duwen, 2× rug, core, stabiliteit. Benen: squat, lunge, heup/hamstring, kuit of explosief, core, stabiliteit. Core en conditie: 3× core, 2× conditie, rug.
+  - De drill-dag vervalt.
+- **Nieuwe oefeningen** (64 in totaal): back widow, W-raise, good morning en omgekeerde plank (rug), en de stille conditie-oefeningen *marcheren met hoge knieën* en *burpee zonder sprong*, allemaal met stokfiguur.
+- **Stille training:** schakelaar op Vandaag die alle spring- en renoefeningen vervangt door stille. Gaat automatisch aan vóór een tijd naar keuze (Instellingen, standaard 08:00).
+- **Zelf wisselen:** ⇄ (in Training en tijdens de training) opent een keuzelijst met de andere oefeningen uit dezelfde groep, met per oefening *stil* of *springt*, een filter *Alleen stil* en de optie *Andere groep*.
+- **Training-tab:** kaart *Balans afgelopen 7 dagen* met sets per spiergroep tegen het doel, en welke dag de komende dagen aan de beurt is. Vandaag toont de dagfocus (dag 1, 2 of 3 van de cyclus).
+- **Grafieken met y-assen:** links de as voor gewicht (kg), rechts de as voor vet (%) of energie (kcal), met de eenheid bovenaan elke as in de kleur van de lijn en een legenda. Geldt voor Vandaag, Inzicht, *Eten en gewicht* en *Per oefening*.
+- De aftelcirkel bij rust loopt vloeiend mee (elk beeldframe) in plaats van met schokjes.
+
 ## 0.4.1 – 1 december 2026
 - **Set-knop betrouwbaar:** een set wordt direct afgemeld en op de achtergrond opgeslagen (bij een trage verbinding probeert de app het opnieuw). Een dubbele tik telt niet meer dubbel, en een tik die bedoeld was voor *Rust overslaan* meldt niet per ongeluk de volgende set af.
 - **Duidelijkere piepjes** bij de timer van een set en bij rust: vanaf 5 seconden elke seconde een kort piepje, bij 0 een lange piep.

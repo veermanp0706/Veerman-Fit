@@ -39,6 +39,8 @@
     back: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     minus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px;stroke-width:2.4"><path d="M5 12h14"/></svg>',
     plus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg>',
+    moon: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    jump: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke-width:2.6"><path d="M12 4v10M8 8l4-4 4 4M5 20h14"/></svg>',
     chev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M9 5l7 7-7 7"/></svg>',
     fill: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>',
     list: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -72,6 +74,90 @@
       out += `C${f(P[i][0] + h)},${f(P[i][1] + m[i] * h)} ${f(P[i + 1][0] - h)},${f(P[i + 1][1] - m[i + 1] * h)} ${f(P[i + 1][0])},${f(P[i + 1][1])}`;
     }
     return out;
+  }
+
+  // ---- grafiek met y-as links (en eventueel rechts) ----
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+    for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p;
+    return 10 * p;
+  }
+  function ticksFor(lo, hi, n, zero) {
+    if (zero) lo = 0;
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    let step = niceStep((hi - lo) / (n - 1));
+    for (let k = 0; k < 6; k++) {
+      const start = Math.floor(lo / step) * step;
+      if (start + step * (n - 1) >= hi - 1e-9) return Array.from({ length: n }, (_, i) => +(start + step * i).toFixed(6));
+      step = niceStep(step * 1.01);
+    }
+    return Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1));
+  }
+  const fmtTick = (v) => Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('nl-NL') : (Number.isInteger(v) ? String(v) : String(+v.toFixed(2)).replace('.', ','));
+  /**
+   * spec.left / spec.right: { unit, color, lines: [{pts, width, opacity}], bars: [[dag, waarde], ...], zero }
+   * De rechter as gebruikt dezelfde rasterlijnen als de linker, met eigen waarden.
+   */
+  function axisChart(spec) {
+    const W = 340, H = spec.h || 190, n = spec.ticks || 5;
+    const pl = 36, pr = spec.right ? 40 : 10, pt = 22, pb = 22;
+    const iw = W - pl - pr, ih = H - pt - pb;
+    const sides = [spec.left, spec.right].filter(Boolean);
+    const times = sides.flatMap((sd) => [...(sd.lines || []).flatMap((l) => l.pts), ...(sd.bars || [])].map((p) => parseDay(p[0]).getTime()));
+    if (!times.length) return '';
+    let x0 = Math.min(...times), x1 = Math.max(...times);
+    const barSide = sides.find((sd) => sd.bars);
+    const barW = barSide ? iw / Math.max(1, spec.slots || barSide.bars.length) : 0;
+    if (spec.from) x0 = Math.min(x0, parseDay(spec.from).getTime());
+    if (spec.to) x1 = Math.max(x1, parseDay(spec.to).getTime());
+    if (x1 === x0) x1 = x0 + 864e5;
+    const X = (t) => pl + barW / 2 + ((t - x0) / (x1 - x0)) * (iw - barW);
+    const scale = (sd) => {
+      const vs = [...(sd.lines || []).flatMap((l) => (l.scaleFrom || l.pts).map((p) => p[1])), ...(sd.bars || []).map((p) => p[1])];
+      if (!vs.length) vs.push(0, 1);
+      const tk = ticksFor(Math.min(...vs), Math.max(...vs), n, sd.zero);
+      const lo = tk[0], hi = tk[tk.length - 1];
+      return { tk, Y: (v) => pt + ih * (1 - (v - lo) / (hi - lo)) };
+    };
+    const L = scale(spec.left), R = spec.right ? scale(spec.right) : null;
+    const txt = (x, y, t, anchor, fill, extra = '') => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Barlow, sans-serif" font-size="11" fill="${fill}" ${extra}>${t}</text>`;
+    let svg = `<svg class="axis-chart" width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(spec.label || '')}">`;
+    svg += `<text x="${pl - 6}" y="11" text-anchor="end" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" letter-spacing="1" fill="${spec.left.color}">${esc(spec.left.unit.toUpperCase())}</text>`;
+    if (R) svg += `<text x="${W - pr + 6}" y="11" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" letter-spacing="1" fill="${spec.right.color}">${esc(spec.right.unit.toUpperCase())}</text>`;
+    L.tk.forEach((v, i) => {
+      const y = L.Y(v);
+      svg += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${i === 0 ? 0.14 : 0.07})"/>`;
+      svg += txt(pl - 6, (y + 4).toFixed(1), fmtTick(v), 'end', '#A3A9BC');
+      if (R) svg += txt(W - pr + 6, (y + 4).toFixed(1), fmtTick(R.tk[i]), 'start', '#A3A9BC');
+    });
+    const drawSide = (sd, S) => {
+      let out = '';
+      if (sd.bars) {
+        const bw = Math.max(2, barW * 0.62);
+        sd.bars.forEach((b, i) => {
+          const x = X(parseDay(b[0]).getTime()) - bw / 2, y = S.Y(b[1]);
+          out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, pt + ih - y).toFixed(1)}" rx="${Math.min(3, bw / 3).toFixed(1)}" fill="${sd.color}" opacity="${i === sd.bars.length - 1 ? 1 : 0.4}"/>`;
+          if (sd.labels) out += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" fill="#A3A9BC">${fmtTick(b[1])}</text>`;
+        });
+      }
+      for (const l of sd.lines || []) {
+        if (!l.pts.length) continue;
+        const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), S.Y(p[1])]);
+        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      return out;
+    };
+    if (R) svg += drawSide(spec.right, R);
+    svg += drawSide(spec.left, L);
+    // x-as: begin, midden en eind
+    const span = (x1 - x0) / 864e5;
+    const fmtX = (t) => { const dd = new Date(t); return span <= 70 ? `${dd.getDate()} ${MONTHS[dd.getMonth()]}` : `${MONTHS[dd.getMonth()]}${span > 400 ? " '" + String(dd.getFullYear()).slice(2) : ''}`; };
+    const xs = [x0, (x0 + x1) / 2, x1];
+    xs.forEach((t, i) => { svg += txt(X(t).toFixed(1), H - 5, fmtX(t), ['start', 'middle', 'end'][i], '#A3A9BC'); });
+    return svg + '</svg>';
+  }
+  function legend(items) {
+    return `<div class="legend">${items.map(([t, c, bar]) => `<span><i style="background:${c};height:${bar ? 8 : 3}px"></i>${esc(t)}</span>`).join('')}</div>`;
   }
 
   function lineChart(lines, { w = 310, h = 64, pad = 6 } = {}) {
@@ -146,7 +232,9 @@
           <div style="text-align:right"><div class="row small muted" style="gap:6px;justify-content:flex-end"><span style="width:10px;height:3px;border-radius:2px;background:${VIOLET}"></span>Vet</div>
             <div class="num" style="font-size:28px">${f.last == null ? '–' : nl(f.last)} <span class="muted" style="font-size:15px">%</span></div></div>
         </div>
-        <div style="margin-top:6px">${lineChart([{ pts: f.ma, color: VIOLET, width: 2.5 }, { pts: w.ma, color: ACCENT }], { h: 56 })}</div>
+        <div style="margin-top:8px">${axisChart({ h: 130, ticks: 4, label: 'Gewicht en vetpercentage, laatste 30 dagen',
+          left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.ma }] },
+          right: f.ma.length ? { unit: 'vet %', color: VIOLET, lines: [{ pts: f.ma, width: 2.5 }] } : null })}</div>
         <div class="between small" style="margin-top:4px"><span class="accent">${signed(w.delta)} kg</span><span class="violet">${f.delta == null ? '' : signed(f.delta) + ' %'}</span></div>
       </div>`;
 
@@ -165,14 +253,67 @@
         </div>
       </section>
       <section class="card">
-        <div class="between"><div class="eyebrow">${esc(p.day_name)}</div>
+        <div class="between"><div class="eyebrow">${esc(p.day_name)}${cycleIndex(d.cycle, p.day) >= 0 ? ` · dag ${cycleIndex(d.cycle, p.day) + 1} van ${d.cycle.length}` : ''}</div>
           <span class="pill">${d.trained_today ? 'GEDAAN ✓' : `${p.minutes} MIN · NIV. ${p.level}`}</span></div>
+        ${cycleIndex(d.cycle, p.day) >= 0 ? `<div class="cycle">${d.cycle.map((c) => `<span class="${c.type === p.day ? 'on' : ''}">${esc(c.name)}</span>`).join('')}</div>` : ''}
+        ${d.trained_today ? '' : `<label class="quiet${d.quiet ? ' on' : ''}"><span class="violet">${ICON.moon}</span>
+          <span class="grow"><span style="display:block;font-size:15px;font-weight:600">Stille training</span>
+          <span class="small muted">Geen springoefeningen${d.quiet_before ? ` · automatisch vóór ${esc(d.quiet_before)}` : ''}</span></span>
+          <span class="switch"><input type="checkbox" id="quiet"${d.quiet ? ' checked' : ''} aria-label="Stille training"><span></span></span></label>`}
         <div class="list" style="margin-top:10px">${list}</div>
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Nog een training' : 'Start training'}</button>
       </section>
       ${health}`;
     $('#start').onclick = startWorkout;
+    const q = $('#quiet');
+    if (q) q.onchange = async () => {
+      q.disabled = true;
+      try { await api('api/training/stil', { on: q.checked }); toast(q.checked ? 'Stil: springoefeningen vervangen' : 'Stille training uit'); }
+      catch (e) { toast(e.message); }
+      renderToday();
+    };
   }
+  const cycleIndex = (cycle, day) => (cycle || []).findIndex((c) => c.type === day);
+
+  // ---------- oefening wisselen ----------
+  async function swapSheet(index, done) {
+    let anyGroup = false, onlyQuiet = null, picked = null, data;
+    const sheet = openSheet(`<div id="sw-body"><p class="muted">Laden…</p></div>`);
+    async function load() {
+      data = await api(`api/training/alternatieven?index=${index}${anyGroup ? '&alle=1' : ''}`);
+      if (onlyQuiet === null) onlyQuiet = data.quiet;
+      draw();
+    }
+    function draw() {
+      const opts = data.options.filter((o) => !(onlyQuiet && o.jump));
+      if (!opts.find((o) => o.key === picked)) picked = opts.length ? opts[0].key : null;
+      const tag = (o) => o.jump ? `<span class="tag jump">${ICON.jump} SPRINGT</span>` : `<span class="tag stil">${ICON.moon.replace('18px;height:18px', '13px;height:13px')} STIL</span>`;
+      const unit = (o) => o.kind === 'time' ? `${o.target} s` : `${o.target}×${o.per_side ? ' per kant' : ''}`;
+      $('#sw-body', sheet).innerHTML = `
+        <div class="between" style="align-items:flex-start">
+          <div><div class="eyebrow">Wissel · oefening ${index + 1}</div><h2 id="sheet-title" class="h1" style="font-size:30px">${esc(data.current.name)}</h2></div>
+          <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>
+        <p class="small muted" style="margin:8px 0 0">Kies een oefening${anyGroup ? '' : ' uit dezelfde groep'}. Het doel past zich aan je niveau aan.</p>
+        <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="chip${onlyQuiet ? ' on violet-chip' : ''}" id="sw-quiet" aria-pressed="${onlyQuiet}">${ICON.moon.replace('18px;height:18px', '14px;height:14px')} Alleen stil</button>
+          <button class="chip${anyGroup ? ' on' : ''}" id="sw-any" aria-pressed="${anyGroup}">Andere groep</button></div>
+        <div style="display:flex;flex-direction:column;gap:2px;margin-top:10px">${opts.map((o) => `
+          <button class="pick${o.key === picked ? ' on' : ''}" data-key="${o.key}" aria-pressed="${o.key === picked}"><span style="min-width:0"><span class="ellipsis" style="display:block;font-size:16px">${esc(o.name)}</span>
+            <span class="small muted">${esc(GROUP_NAMES[o.group] || '')} · ${unit(o)}${o.on_level ? '' : ' · buiten je niveau'}</span></span>${tag(o)}</button>`).join('') || '<p class="small muted">Geen andere oefening gevonden.</p>'}</div>
+        <button class="btn" id="sw-ok" style="margin-top:12px"${picked ? '' : ' disabled'}>${picked ? 'Wissel naar ' + esc(data.options.find((o) => o.key === picked).name) : 'Kies een oefening'}</button>`;
+      sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+      $('#sw-quiet', sheet).onclick = () => { onlyQuiet = !onlyQuiet; draw(); };
+      $('#sw-any', sheet).onclick = () => { anyGroup = !anyGroup; load(); };
+      sheet.querySelectorAll('[data-key]').forEach((b) => { b.onclick = () => { picked = b.dataset.key; draw(); }; });
+      const ok = $('#sw-ok', sheet);
+      guard(ok, async () => {
+        try { const plan = await api('api/training/wissel', { index, key: picked }); closeSheet(); done(plan); }
+        catch (e) { toast(e.message); }
+      });
+    }
+    load().catch((e) => { toast(e.message); closeSheet(); });
+  }
+  const GROUP_NAMES = { push: 'Duwen', legs: 'Benen', core: 'Core', back: 'Rug', cardio: 'Conditie', stability: 'Stabiliteit' };
 
   // ---------- training-tab ----------
   async function renderTraining() {
@@ -189,18 +330,33 @@
         <span class="val">${r.reps} herh. · ${mmss(r.duration_s || 0)}</span><span style="width:20px;text-align:right" class="${r.met ? 'accent' : 'muted'}">${r.met ? '✓' : '·'}</span></div>`;
     }).join('') : '<p class="muted small">Nog geen trainingen.</p>';
 
+    const max = Math.max(20, ...d.balance.map((b) => b.sets));
+    const balance = d.balance.map((b) => `
+      <div class="bal"><div class="between" style="align-items:baseline"><span>${esc(b.name)}</span>
+        <span class="num" style="font-size:17px">${b.sets} <span class="muted" style="font-size:13px">/ ${b.target} sets</span></span></div>
+        <div class="bal-bar"><div style="width:${Math.min(100, b.sets / max * 100).toFixed(0)}%;background:${b.group === 'cardio' ? VIOLET : ACCENT};opacity:${b.sets >= b.target ? 1 : 0.55}"></div>
+          <i style="left:${(b.target / max * 100).toFixed(0)}%"></i></div></div>`).join('');
+    const upcoming = d.upcoming.map((u, i) => { const t = parseDay(u.day); return `
+      <div class="day-row${i === 0 ? ' today' : ''}"><span class="eyebrow" style="width:26px;font-size:13px;${i === 0 ? 'color:var(--accent)' : ''}">${DAYS[t.getDay()].slice(0, 2)}</span>
+        <span class="grow" style="font-size:15px">${esc(u.name)}</span><span class="small muted">${u.done ? 'gedaan ✓' : i === 0 ? 'vandaag' : ''}</span></div>`; }).join('');
     view.innerHTML = `
-      <header><div class="eyebrow">Programma</div><h1 class="h1">Training</h1></header>
+      <header><div class="eyebrow">Niveau ${d.plan.level} · 3-daagse cyclus</div><h1 class="h1">Training</h1></header>
+      <section class="card">
+        <div class="between" style="align-items:baseline"><div class="eyebrow">Balans afgelopen 7 dagen</div><span class="small muted">streep = doel</span></div>
+        <div style="margin-top:4px">${balance}</div>
+        <p class="small muted" style="margin:10px 0 0;line-height:1.45">Elke spiergroep minstens 2× per week en ongeveer 10 sets. Duwen en rug houden elkaar in evenwicht.</p>
+      </section>
       <section class="card">
         <div class="between"><div class="eyebrow">${esc(d.plan.day_name)}</div><span class="pill">${d.plan.minutes} MIN · NIV. ${d.plan.level}</span></div>
-        <p class="small muted" style="margin:6px 0 0">Tik op een oefening voor uitleg, of op ⇄ om hem te wisselen voor een andere uit dezelfde groep.</p>
+        <p class="small muted" style="margin:6px 0 0">Tik op een oefening voor uitleg, of op ⇄ om zelf een andere te kiezen.</p>
         <div class="list" style="margin-top:6px">${d.plan.exercises.map((ex, i) => `<div class="item" style="align-items:center"><span class="n">${String(i + 1).padStart(2, '0')}</span><button class="grow" data-info="${esc(ex.key)}" style="all:unset;flex:1;cursor:pointer">${esc(ex.name)}<span class="small muted" style="display:block">${esc(d.groups[ex.group] || '')}</span></button><span class="val">${setsText(ex)}</span><button class="icon-btn" data-swap="${i}" aria-label="Wissel ${esc(ex.name)}" style="width:36px;height:36px;border-radius:11px">${ICON_SWAP}</button></div>`).join('')}</div>
         <button class="btn" id="start" style="margin-top:12px">Start training</button>
       </section>
+      <section class="card soft"><div class="eyebrow" style="margin-bottom:6px">Komende dagen</div>${upcoming}</section>
       <section class="card soft"><div class="eyebrow">Alle oefeningen</div>
         <p class="small muted" style="margin:6px 0 8px">${Object.values(d.library).reduce((a, l) => a + l.length, 0)} oefeningen zonder hulpmiddelen, uit de trainingsprogramma's van het Amerikaanse leger en de mariniers. Tik op een oefening voor uitleg en animatie.</p>
         ${Object.entries(d.library).map(([g, list]) => `<details style="border-top:1px solid var(--line-2);padding:8px 0"><summary style="cursor:pointer">${esc(d.groups[g])} <span class="muted small">(${list.length})</span></summary>
-          <div class="list" style="margin-top:6px">${list.map((e) => `<button class="item" data-info="${esc(e.key)}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer;align-items:center"><span class="grow">${esc(e.name)}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span><span class="muted" aria-hidden="true">›</span></button>`).join('')}</div></details>`).join('')}
+          <div class="list" style="margin-top:6px">${list.map((e) => `<button class="item" data-info="${esc(e.key)}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer;align-items:center"><span class="grow">${esc(e.name)}${e.jump ? ' <span class="tag jump" style="margin-left:4px">springt</span>' : ''}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span><span class="muted" aria-hidden="true">›</span></button>`).join('')}</div></details>`).join('')}
       </section>
       <section class="card soft"><div class="eyebrow">Niveaus</div><p class="small muted" style="margin:6px 0 4px">Tik om van niveau te wisselen.</p>${levels}</section>
       <section class="card soft"><div class="eyebrow">Laatste trainingen</div><div class="list" style="margin-top:8px">${recent}</div></section>`;
@@ -213,7 +369,7 @@
       b.onclick = () => showExercise(lib[b.dataset.info], d.groups, inPlan[b.dataset.info]);
     });
     view.querySelectorAll('[data-swap]').forEach((b) => {
-      b.onclick = async () => { try { await api('api/training/wissel', { index: +b.dataset.swap }); renderTraining(); } catch (e) { toast(e.message); } };
+      b.onclick = () => swapSheet(+b.dataset.swap, () => renderTraining());
     });
     view.querySelectorAll('[data-level]').forEach((b) => {
       b.onclick = async () => { await api('api/niveau', { level: +b.dataset.level }); toast(`Niveau ${b.dataset.level} gekozen`); renderTraining(); };
@@ -501,13 +657,6 @@
   // ---------- inzicht ----------
   function energyCard(d, w) {
     const e = d.energy, last = e[e.length - 1][1], first = e[0][1];
-    const max = Math.max(...e.map((x) => x[1])), min = Math.min(...e.map((x) => x[1]));
-    const lo = Math.max(0, min - (max - min || 200) * 0.6);
-    const n = e.length, W = 310;
-    const bars = e.map((x, i) => {
-      const bw = W / n, h = Math.max(3, (x[1] - lo) / (max - lo || 1) * 54);
-      return `<rect x="${(i * bw + bw * 0.15).toFixed(1)}" y="${(60 - h).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, bw * 0.3).toFixed(1)}" fill="${i === n - 1 ? VIOLET : 'rgba(142,134,255,0.38)'}"/>`;
-    }).join('');
     const since = e[0][0];
     const wpts = w.ma.filter((p) => p[0] >= since);
     return `
@@ -521,8 +670,10 @@
             <div class="num" style="font-size:28px">${nl(last, 0)} <span class="muted" style="font-size:15px">KCAL/DAG</span></div>
             <div class="small violet">${signed(last - first, 0)} kcal sinds ${shortDate(since)}</div></div>
         </div>
-        ${wpts.length > 1 ? `<div style="margin-top:10px">${lineChart([{ pts: wpts, color: ACCENT }], { h: 110 })}</div>` : ''}
-        <svg width="100%" height="60" viewBox="0 0 ${W} 60" preserveAspectRatio="none" role="img" aria-label="Energie per week, van ${nl(first, 0)} naar ${nl(last, 0)} kcal per dag" style="margin-top:6px">${bars}</svg>
+        <div style="margin-top:10px">${axisChart({ h: 180, ticks: 4, label: 'Gewicht (kg, linker as) en gemiddelde energie per dag per week (kcal, rechter as)',
+          left: { unit: 'kg', color: ACCENT, lines: wpts.length > 1 ? [{ pts: wpts }] : [] , zero: false },
+          right: { unit: 'kcal', color: VIOLET, bars: e, zero: true } })}</div>
+        ${legend([['Gewicht · linker as (kg)', ACCENT], ['Energie per dag · rechter as (kcal)', VIOLET, true]])}
       </section>`;
   }
 
@@ -531,25 +682,14 @@
     const d = await api('api/inzicht?periode=' + insightPeriod);
     const w = d.weight, f = d.bodyfat;
     const label = { maand: 'deze maand', jaar: 'dit jaar', alles: 'in totaal' }[d.period];
-    let axis = '';
-    if (w.points.length > 1) {
-      const a = parseDay(w.points[0][0]), b = parseDay(w.points[w.points.length - 1][0]);
-      const ticks = 5;
-      axis = Array.from({ length: ticks }, (_, i) => {
-        const t = new Date(a.getTime() + (b - a) * i / (ticks - 1));
-        return `<span>${d.period === 'maand' ? t.getDate() + ' ' : ''}${MONTHS[t.getMonth()]}${d.period === 'alles' ? " '" + String(t.getFullYear()).slice(2) : ''}</span>`;
-      }).join('');
-    }
     const cells = d.consistency.cells.map((c) => `<div style="border-radius:5px;background:${c === null ? 'transparent' : c ? ACCENT : 'rgba(255,255,255,0.08)'}"></div>`).join('');
     const ex = d.exercises;
     if (!ex.series[insightExercise]) insightExercise = Object.keys(ex.series)[0] || '';
     const sr = ex.series[insightExercise] || Array(ex.weeks).fill(null);
-    const max = Math.max(1, ...sr.filter((v) => v != null));
-    const bars = sr.map((v, i) => `
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%">
-        <div class="num small muted" style="font-size:13px">${v ?? ''}</div>
-        <div style="width:100%;border-radius:6px;height:${v == null ? 3 : Math.round(v / max * 80)}px;background:${i === sr.length - 1 ? ACCENT : 'rgba(255,255,255,0.18)'}"></div></div>`).join('');
-
+    const mon = new Date(); mon.setHours(12, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const wk = (i) => { const t = new Date(mon); t.setDate(t.getDate() - 7 * (sr.length - 1 - i)); return isoDay(t); };
+    const exUnit = ex.kinds[insightExercise] === 'time' ? 'sec' : 'herh.';
+    const exBars = sr.map((v, i) => [wk(i), v]).filter((p) => p[1] != null);
     view.innerHTML = `
       <header class="between" style="align-items:flex-end;flex-wrap:wrap"><h1 class="h1">Inzicht</h1>
         <div class="seg" role="group" aria-label="Periode">${['maand', 'jaar', 'alles'].map((p) => `<button data-p="${p}" class="${p === d.period ? 'on' : ''}" aria-pressed="${p === d.period}">${p}</button>`).join('')}</div></header>
@@ -563,12 +703,11 @@
             <div class="num" style="font-size:32px">${f.last == null ? '–' : nl(f.last)} <span class="muted" style="font-size:16px">%</span></div>
             <div class="small violet">${f.delta == null ? '' : signed(f.delta) + ' % ' + label}</div></div>
         </div>
-        <div style="margin-top:12px">${lineChart([
-          { pts: w.points, color: ACCENT, width: 1.5, opacity: 0.3 },
-          { pts: w.ma, color: ACCENT, scaleFrom: w.points },
-          { pts: f.ma, color: VIOLET }], { h: 170 })}</div>
-        <div class="between small muted" style="margin-top:6px;font-size:12px">${axis}</div>
-        <div class="small muted" style="margin-top:8px;font-size:12px">Dikke lijn: gemiddelde over ${d.window || 7} dagen</div>`}
+        <div style="margin-top:12px">${axisChart({ h: 200, label: 'Gewicht (kg, linker as) en vetpercentage (%, rechter as)',
+          left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.points, width: 1.5, opacity: 0.3 }, { pts: w.ma, scaleFrom: w.points }] },
+          right: f.ma.length ? { unit: 'vet %', color: VIOLET, lines: [{ pts: f.ma, width: 2.5 }] } : null })}</div>
+        ${legend([['Gewicht · linker as (kg)', ACCENT], ...(f.ma.length ? [['Vetpercentage · rechter as (%)', VIOLET]] : [])])}
+        <div class="small muted" style="margin-top:6px;font-size:12px">Dikke lijnen: gemiddelde over ${d.window || 7} dagen; dunne lijn: losse metingen</div>`}
       </section>
       ${d.energy && d.energy.length > 1 ? energyCard(d, w) : ''}
       <section class="card soft">
@@ -578,8 +717,10 @@
       <section class="card soft">
         <div class="eyebrow">Per oefening</div>
         <div class="chips" style="margin-top:10px">${Object.keys(ex.names).map((k) => `<button class="chip ${k === insightExercise ? 'on' : ''}" data-ex="${k}">${esc(ex.names[k])}</button>`).join('')}</div>
-        <div style="display:flex;align-items:flex-end;gap:8px;height:110px;margin-top:14px" role="img" aria-label="Beste set per week">${bars}</div>
-        <div class="small muted" style="margin-top:8px;font-size:12px">Beste set per week (${ex.kinds[insightExercise] === 'time' ? 'seconden' : 'herhalingen'}) · laatste 8 weken</div>
+        <div style="margin-top:12px">${exBars.length ? axisChart({ h: 160, ticks: 4, slots: sr.length, from: wk(0), to: wk(sr.length - 1),
+          label: `Beste set per week in ${exUnit === 'sec' ? 'seconden' : 'herhalingen'}`,
+          left: { unit: exUnit, color: ACCENT, bars: exBars, zero: true, labels: true } }) : '<p class="small muted">Nog geen gegevens.</p>'}</div>
+        <div class="small muted" style="margin-top:6px;font-size:12px">Beste set per week (${ex.kinds[insightExercise] === 'time' ? 'seconden' : 'herhalingen'}) · laatste 8 weken, weken beginnen op maandag</div>
       </section>`;
     view.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { insightPeriod = b.dataset.p; renderInsight(); }; });
     view.querySelectorAll('[data-ex]').forEach((b) => { b.onclick = () => { insightExercise = b.dataset.ex; renderInsight(); }; });
@@ -616,6 +757,8 @@
       <section class="card" style="padding:4px 18px">
         <div class="field"><div><div class="label">Niveau</div><div class="small muted">${d.minutes} min · 6 oefeningen</div></div>
           <div class="stepper"><button id="lv-down" aria-label="Niveau omlaag">−</button><span class="num accent" style="width:36px;text-align:center;font-size:26px">${d.level}</span><button id="lv-up" aria-label="Niveau omhoog">+</button></div></div>
+        <div class="field"><label for="quietb">Stille training automatisch</label>
+          <select id="quietb" class="input"><option value="" ${!d.quiet_before ? 'selected' : ''}>Uit</option>${['06:30', '07:00', '07:30', '08:00', '08:30', '09:00'].map((t) => `<option value="${t}" ${t === d.quiet_before ? 'selected' : ''}>vóór ${t}</option>`).join('')}</select></div>
         <div class="field"><label for="rest">Rust tussen sets</label>
           <select id="rest" class="input">${[20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${s === d.rest_s ? 'selected' : ''}>${s} s</option>`).join('')}</select></div>
       </section>
@@ -661,6 +804,7 @@
     $('#lv-down').onclick = async () => { await save({ level: d.level - 1 }); renderSettings(); };
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
+    $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
     $('#rem-on').onchange = (e) => save({ reminder: { enabled: e.target.checked, device: $('#rem-dev').value } });
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
     $('#rem-dev').onchange = (e) => save({ reminder: { device: e.target.value } });
@@ -809,7 +953,11 @@
     renderWork();
   }
 
-  function stopTimers() { if (flow && flow.tick) { clearInterval(flow.tick); flow.tick = null; } }
+  function stopTimers() {
+    if (!flow) return;
+    if (flow.tick) { clearInterval(flow.tick); flow.tick = null; }
+    if (flow.raf) { cancelAnimationFrame(flow.raf); flow.raf = null; }
+  }
 
   function endFlow() {
     stopTimers();
@@ -902,13 +1050,10 @@
     }
     guard($('#skip'), () => { flow.i += 1; flow.s = 1; next(true); }, 700);
     const sw = $('#swap');
-    if (sw) sw.onclick = async () => {
-      try {
-        const plan = await api('api/training/wissel', { index: flow.i });
-        flow.plan.exercises[flow.i] = plan.exercises[flow.i];
-        renderWork();
-      } catch (e) { toast(e.message); }
-    };
+    if (sw) sw.onclick = () => swapSheet(flow.i, (plan) => {
+      flow.plan.exercises[flow.i] = plan.exercises[flow.i];
+      renderWork();
+    });
   }
 
   function completeSet(ex, value) {
@@ -955,11 +1100,20 @@
         <div class="small muted" style="padding:10px">Piepjes vanaf 5 seconden, een lange piep bij 0</div>
       </div>`;
     bindTop();
+    const arc = $('#arc');
+    arc.setAttribute('stroke-dasharray', `${C} ${C}`);
+    // de cirkel loopt elk beeldframe mee (vloeiend), tekst en piepjes 10× per seconde
+    const draw = () => {
+      if (!flow || !document.body.contains(arc)) return;
+      const left = Math.max(0, (end - Date.now()) / 1000);
+      arc.setAttribute('stroke-dashoffset', (C * (1 - left / total)).toFixed(2));
+      flow.raf = requestAnimationFrame(draw);
+    };
+    flow.raf = requestAnimationFrame(draw);
     const tick = () => {
       updateElapsed();
       const left = Math.max(0, (end - Date.now()) / 1000);
       $('#left').textContent = mmss(Math.ceil(left));
-      $('#arc').setAttribute('stroke-dasharray', `${(left / total) * C} ${C}`);
       cd(left);
       if (left <= 0 && !over) { over = true; renderWork(); }
     };

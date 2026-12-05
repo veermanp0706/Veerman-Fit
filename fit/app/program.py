@@ -1,4 +1,4 @@
-"""Oefeningenbibliotheek (58 oefeningen zonder hulpmiddelen) en het samenstellen van een training.
+"""Oefeningenbibliotheek (64 oefeningen zonder hulpmiddelen) en het samenstellen van een training.
 
 Bronnen: US Army FM 7-22 / ATP 7-22.02 (Preparation Drill, Conditioning Drills 1-3, 4 for the Core,
 Hip Stability Drill, ACFT) en US Marine Corps-oefeningenlijsten, aangevuld met calisthenics-basis.
@@ -58,6 +58,10 @@ _LIB = {
     "swimmer": ("Zwemmer", "back", 2, "time", 30, False, "Op je buik: til afwisselend je arm en het andere been op, alsof je zwemt. Uit Conditioning Drill 2."),
     "ytw": ("Y-T-W", "back", 2, "reps", 8, False, "Op je buik: til je armen op in een Y, daarna een T en daarna een W. Dat is één ronde."),
     "snow_angel": ("Omgekeerde sneeuwengel", "back", 2, "reps", 10, False, "Op je buik, armen net los van de grond. Beweeg ze langzaam van je heupen naar boven je hoofd en terug."),
+    "back_widow": ("Back widow", "back", 1, "reps", 12, False, "Op je rug, knieën gebogen, ellebogen naast je lichaam. Duw je ellebogen in de grond zodat je bovenrug loskomt, houd even vast en zak terug."),
+    "w_raise": ("W-raise", "back", 1, "reps", 12, False, "Op je buik, ellebogen gebogen in een W naast je schouders. Til armen en borst een stukje op en knijp je schouderbladen samen."),
+    "good_morning": ("Good morning", "back", 2, "reps", 15, False, "Staand, handen achter je hoofd, knieën licht gebogen. Kantel met een rechte rug voorover tot bijna horizontaal en kom terug."),
+    "reverse_plank": ("Omgekeerde plank", "back", 3, "time", 30, False, "Zittend, handen achter je heupen. Duw je heupen omhoog tot je lichaam een rechte lijn is van schouders tot hielen en houd vast."),
     # --- Conditie ---
     "half_jacks": ("Halve jacks", "cardio", 1, "reps", 25, False, "Spring je voeten uit elkaar en breng je armen tot schouderhoogte. Uit Conditioning Drill 2."),
     "jumping_jacks": ("Jumping jacks", "cardio", 1, "reps", 30, False, "Spring je voeten uit elkaar en klap je handen boven je hoofd. Terug en herhalen."),
@@ -66,6 +70,8 @@ _LIB = {
     "crab_walk": ("Krabloop", "cardio", 2, "time", 30, False, "Zittend op handen en voeten, heupen omhoog. Loop op handen en voeten naar voren en terug."),
     "half_squat_laterals": ("Half-squat zijwaarts", "cardio", 3, "reps", 12, False, "Blijf in een halve squat en stap snel zijwaarts, heen en weer. Uit Conditioning Drill 3."),
     "speed_skaters": ("Speed skaters", "cardio", 3, "reps", 16, False, "Spring zijwaarts op één been en zet het andere achter je, als een schaatser. Wissel van kant."),
+    "march": ("Marcheren met hoge knieën", "cardio", 2, "time", 40, False, "Stevig marcheren op de plaats: knie tot heuphoogte en armen actief mee. Zonder te springen, dus stil."),
+    "stepback_burpee": ("Burpee zonder sprong", "cardio", 2, "reps", 8, False, "Handen naar de grond, stap één voor één naar achteren in een plank, stap terug en kom rustig omhoog. Stil."),
     "bear_crawl": ("Beerloop", "cardio", 3, "time", 30, False, "Op handen en voeten met je knieën net boven de grond. Kruip naar voren en achteren."),
     "burpees": ("Burpee", "cardio", 3, "reps", 8, False, "Handen naar de grond, voeten naar achteren in een plank, terug, opstaan en een klein sprongetje."),
     "tuck_jump": ("Tuck jump", "cardio", 4, "reps", 8, False, "Spring recht omhoog en trek je knieën naar je borst. Land zacht. Uit Conditioning Drill 3."),
@@ -76,18 +82,36 @@ _LIB = {
     "fire_hydrant": ("Fire hydrant", "stability", 1, "reps", 10, True, "Op handen en knieën: til je gebogen knie opzij tot heuphoogte en zak weer. Uit de oefeningen van de mariniers."),
 }
 
+# Oefeningen met springen of rennen op de plaats (hoorbaar voor de buren of het gezin)
+JUMPS = {"plyo_pushup", "power_jump", "staggered_jump", "frog_jump", "half_jacks", "jumping_jacks", "high_knees",
+         "straddle_run", "speed_skaters", "burpees", "tuck_jump"}
+# Bewegingspatroon van de beenoefeningen, zodat een benendag squat, lunge, heup en explosief/kuit afwisselt
+LEG_PATTERN = {"squats": "squat", "y_squat": "squat", "wall_sit": "squat", "squat_bender": "squat",
+               "lunges": "lunge", "rear_lunge": "lunge", "turn_lunge": "lunge", "lateral_lunge": "lunge",
+               "bridge": "hinge", "sl_bridge": "hinge", "sl_deadlift": "hinge",
+               "calf_raise": "power", "power_jump": "power", "staggered_jump": "power", "frog_jump": "power"}
+
 EXERCISES = {k: {"key": k, "name": v[0], "group": v[1], "level": v[2], "kind": v[3], "base": v[4],
-                 "per_side": v[5], "tip": v[6]} for k, v in _LIB.items()}
+                 "per_side": v[5], "tip": v[6], "jump": k in JUMPS, "pattern": LEG_PATTERN.get(k)}
+             for k, v in _LIB.items()}
 
 GROUPS = {"push": "Duwen", "legs": "Benen", "core": "Core", "back": "Rug", "cardio": "Conditie", "stability": "Stabiliteit"}
 
+# Drie-daagse cyclus (vanaf 0.5.0): elke spiergroep 2-3× per week met minstens 48 uur rust,
+# duwen en rug ongeveer 1 op 1. Een slot is een groep of "groep:patroon".
 DAY_TYPES = {
-    "A": {"name": "Duwen en core", "slots": ["push", "push", "legs", "core", "core", "cardio"], "anchor": "pushups"},
-    "B": {"name": "Benen en conditie", "slots": ["legs", "legs", "legs", "cardio", "cardio", "core"], "anchor": "squats"},
-    "C": {"name": "Rug, core en stabiliteit", "slots": ["back", "back", "core", "core", "push", "stability"], "anchor": "plank"},
+    "U": {"name": "Bovenlijf", "slots": ["push", "push", "back", "back", "core", "stability"], "anchor": "pushups"},
+    "L": {"name": "Benen", "slots": ["legs:squat", "legs:lunge", "legs:hinge", "legs:power", "core", "stability"],
+          "anchor": "squats"},
+    "K": {"name": "Core en conditie", "slots": ["core", "core", "core", "cardio", "cardio", "back"], "anchor": "plank"},
+    # oude dagtypes, alleen om eerdere trainingen te kunnen tonen
+    "A": {"name": "Duwen en core", "slots": [], "anchor": None},
+    "B": {"name": "Benen en conditie", "slots": [], "anchor": None},
+    "C": {"name": "Rug, core en stabiliteit", "slots": [], "anchor": None},
     "D": {"name": "Drill-dag", "slots": [], "anchor": None},
 }
-ROTATION = ["A", "B", "C", "A", "B", "D"]
+ROTATION = ["U", "L", "K"]
+WEEKLY_TARGET = {"push": 10, "back": 10, "legs": 10, "core": 10, "cardio": 6}  # sets per 7 dagen
 
 DRILLS = [
     ("Conditioning Drill 1", ["power_jump", "v_up", "climbers", "tuck_twist", "single_leg_pushup"]),
@@ -100,7 +124,7 @@ MAX_LEVEL = 6
 LEVEL_FACTOR = {1: 0.6, 2: 0.8, 3: 1.0, 4: 1.2, 5: 1.4, 6: 1.6}
 LEVEL_SETS = {1: 2, 2: 2, 3: 3, 4: 3, 5: 3, 6: 4}
 DIFF_RANGE = {1: (1, 2), 2: (1, 3), 3: (2, 4), 4: (2, 4), 5: (3, 5), 6: (3, 5)}
-SECONDS_PER_REP = {"burpees": 5, "eight_count": 7, "t_pushup": 5, "ytw": 6}
+SECONDS_PER_REP = {"burpees": 5, "eight_count": 7, "t_pushup": 5, "ytw": 6, "stepback_burpee": 6}
 LEGACY = {  # oude vaste niveaus (v0.1/0.2), alleen om oude trainingen te beoordelen
     1: {"pushups": (3, 8), "squats": (3, 12), "plank": (1, 20), "lunges": (2, 8), "burpees": (2, 4), "climbers": (1, 20)},
     2: {"pushups": (3, 12), "squats": (3, 15), "plank": (1, 30), "lunges": (2, 10), "burpees": (2, 6), "climbers": (1, 25)},
@@ -125,46 +149,62 @@ def target(key, level):
 
 def item(key, level, sets=None):
     ex = EXERCISES[key]
-    return {"key": key, "name": ex["name"], "group": ex["group"], "kind": ex["kind"], "tip": ex["tip"],
+    return {"key": key, "name": ex["name"], "group": ex["group"], "kind": ex["kind"], "tip": ex["tip"], "jump": ex["jump"],
             "per_side": ex["per_side"], "sets": sets or LEVEL_SETS[clamp_level(level)],
             "target": target(key, level)}
 
 
-def _pool(group, level, exclude):
+def _fits(e, slot, quiet):
+    group, _, pattern = slot.partition(":")
+    return e["group"] == group and (not pattern or e["pattern"] == pattern) and not (quiet and e["jump"])
+
+
+def _pool(slot, level, exclude, quiet=False):
     lo, hi = DIFF_RANGE[clamp_level(level)]
-    return [k for k, e in EXERCISES.items() if e["group"] == group and lo <= e["level"] <= hi and k not in exclude]
+    return [k for k, e in EXERCISES.items() if _fits(e, slot, quiet) and lo <= e["level"] <= hi and k not in exclude]
 
 
-def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=None, rest_s=30):
+def _pick(slot, level, chosen, recent, rng, quiet):
+    """Kies een oefening voor een slot: liefst op niveau en niet recent gedaan; anders steeds ruimer zoeken."""
+    group = slot.split(":")[0]
+    for pool in (_pool(slot, level, set(chosen) | set(recent), quiet), _pool(slot, level, set(chosen), quiet),
+                 [k for k, e in EXERCISES.items() if _fits(e, slot, quiet) and k not in chosen],
+                 _pool(group, level, set(chosen) | set(recent), quiet),
+                 [k for k, e in EXERCISES.items() if _fits(e, group, quiet) and k not in chosen]):
+        if pool:
+            return rng.choice(pool)
+    return None
+
+
+def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=None, rest_s=30, quiet=False):
     """Stelt de oefeningen voor één training samen.
-    recent: oefeningen uit de laatste trainingen (worden overgeslagen als er alternatieven zijn)."""
+    recent: oefeningen uit de laatste trainingen (worden overgeslagen als er alternatieven zijn).
+    quiet: geen spring- of renoefeningen."""
     rng = rng or random.Random()
     level = clamp_level(level)
-    if day_type == "D":
-        title, keys = DRILLS[drill_index % len(DRILLS)]
-        return fit_duration({"day": "D", "day_name": "Drill-dag · " + title,
-                             "exercises": [item(k, level, sets=2) for k in keys]}, rest_s)
     spec = DAY_TYPES[day_type]
-    chosen = []
+    chosen, slots = [], list(spec["slots"])
     if anchor_due and spec["anchor"]:
-        chosen.append(spec["anchor"])
-    for group in dict.fromkeys(spec["slots"]):
-        need = spec["slots"].count(group)
-        while sum(1 for k in chosen if EXERCISES[k]["group"] == group) < need:
-            fresh = _pool(group, level, set(chosen) | set(recent))
-            pool = fresh or _pool(group, level, set(chosen)) or \
-                [k for k, e in EXERCISES.items() if e["group"] == group and k not in chosen]
-            if not pool:
+        a = EXERCISES[spec["anchor"]]
+        for i, slot in enumerate(slots):
+            if _fits(a, slot, quiet):
+                chosen.append((i, spec["anchor"]))
                 break
-            chosen.append(rng.choice(pool))
-    # vaste volgorde volgens de slots, zodat groepen niet door elkaar staan
-    order = {g: i for i, g in enumerate(dict.fromkeys(spec["slots"]))}
-    chosen.sort(key=lambda k: order.get(EXERCISES[k]["group"], 99))
-    return fit_duration({"day": day_type, "day_name": spec["name"], "exercises": [item(k, level) for k in chosen]}, rest_s)
+    taken = {i for i, _ in chosen}
+    for i, slot in enumerate(slots):
+        if i in taken:
+            continue
+        k = _pick(slot, level, [k for _, k in chosen], recent, rng, quiet)
+        if k:
+            chosen.append((i, k))
+    chosen.sort()
+    plan = {"day": day_type, "day_name": spec["name"], "quiet": bool(quiet),
+            "exercises": [item(k, level) for _, k in chosen]}
+    return fit_duration(plan, rest_s)
 
 
 MIN_MINUTES, MAX_MINUTES = 12, 15
-PLAN_VERSION = 2
+PLAN_VERSION = 3
 
 
 def _ex_seconds(e):
@@ -198,20 +238,50 @@ def fit_duration(plan, rest_s, lo=MIN_MINUTES, hi=MAX_MINUTES):
     return plan
 
 
-def swap(plan, index, level, recent=(), rng=None, rest_s=30):
-    """Vervangt de oefening op positie index door een andere uit dezelfde groep."""
+def alternatives(plan, index, level, quiet=False, any_group=False):
+    """Oefeningen waarmee je de oefening op positie index kunt wisselen, de beste keuzes eerst."""
+    current = plan["exercises"][index]
+    in_plan = {e["key"] for e in plan["exercises"]}
+    lo, hi = DIFF_RANGE[clamp_level(level)]
+    out = []
+    for k, e in EXERCISES.items():
+        if k in in_plan or (not any_group and e["group"] != current["group"]):
+            continue
+        out.append({"key": k, "name": e["name"], "group": e["group"], "kind": e["kind"], "jump": e["jump"],
+                    "per_side": e["per_side"], "target": target(k, level), "on_level": lo <= e["level"] <= hi})
+    out.sort(key=lambda a: (a["group"] != current["group"], quiet and a["jump"], not a["on_level"], a["name"]))
+    return out
+
+
+def swap(plan, index, level, recent=(), rng=None, rest_s=30, key=None, quiet=False):
+    """Vervangt de oefening op positie index: door `key` als die gegeven is, anders door een willekeurige uit
+    dezelfde groep (stil als quiet)."""
     rng = rng or random.Random()
     current = plan["exercises"][index]
     in_plan = {e["key"] for e in plan["exercises"]}
-    group = current["group"]
-    pool = _pool(group, level, in_plan | set(recent)) or _pool(group, level, in_plan) or \
-        [k for k, e in EXERCISES.items() if e["group"] == group and k not in in_plan]
-    if not pool:
-        return plan
-    new = item(rng.choice(pool), level, sets=current["sets"])
+    if key:
+        if key not in EXERCISES or key in in_plan:
+            raise ValueError("die oefening kan hier niet")
+        new_key = key
+    else:
+        group = current["group"]
+        pool = _pool(group, level, in_plan | set(recent), quiet) or _pool(group, level, in_plan, quiet) or \
+            [k for k, e in EXERCISES.items() if _fits(e, group, quiet) and k not in in_plan]
+        if not pool:
+            return plan
+        new_key = rng.choice(pool)
+    new = item(new_key, level, sets=current["sets"])
     plan = dict(plan, exercises=list(plan["exercises"]))
     plan["exercises"][index] = new
     return fit_duration(plan, rest_s)
+
+
+def make_quiet(plan, level, recent=(), rng=None, rest_s=30):
+    """Vervangt alle springoefeningen in een plan door stille uit dezelfde groep."""
+    for i, e in enumerate(plan["exercises"]):
+        if EXERCISES.get(e["key"], {}).get("jump"):
+            plan = swap(plan, i, level, recent, rng, rest_s, quiet=True)
+    return dict(plan, quiet=True)
 
 
 def minutes(plan, rest_s):

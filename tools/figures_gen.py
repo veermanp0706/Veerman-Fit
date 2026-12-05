@@ -543,6 +543,34 @@ def box_for(spec, frames, aspect=16 / 9, pad=16):
     return [round(x0, 1), round(y0, 1), round(w, 1), round(h, 1)]
 
 
+# --- Nieuw in 0.5.0 ---------------------------------------------------------
+BW_DOWN = dict(BR_DOWN, pin=("H", 125, GROUND - 5), uaN=78, faN=180, uaF=78, faF=180)
+BW_UP = dict(BW_DOWN, t=-104, uaN=55, faN=185, uaF=55, faF=185)
+FIG["back_widow"] = updown(BW_DOWN, BW_UP, dur=2.8)
+FIG["w_raise"] = updown(PRONE_FLAT(uaN=-84, faN=95, uaF=-84, faF=95),
+                        PRONE_FLAT(t=97, uaN=-118, faN=118, uaF=-118, faF=118), dur=2.6)
+GM_UP = STAND(uaN=155, faN=-105, uaF=155, faF=-105)
+GM_DOWN = STAND(t=100, thN=10, thF=10, shN=-6, shF=-6, uaN=75, faN=-185, uaF=75, faF=-185)
+FIG["good_morning"] = updown(GM_UP, GM_DOWN, dur=3.0)
+RP_SIT = P(t=-150, thN=90, thF=90, shN=90, shF=90, ftN=180, ftF=180, pin=("ankleN", 170, GROUND - 2),
+           ik=[("N", "arm", (104, GROUND), "back"), ("F", "arm", (104, GROUND), "back")])
+RP_UP = P(t=-118, thN=62, thF=62, shN=62, shF=62, ftN=180, ftF=180, pin=("ankleN", 170, GROUND - 2),
+          ik=[("N", "arm", (104, GROUND), "back"), ("F", "arm", (104, GROUND), "back")])
+FIG["reverse_plank"] = seq(3.4, RP_SIT, RP_UP, RP_UP, RP_SIT, times=[0, 0.3, 0.75, 1])
+MA_N = STAND(thN=90, shN=0, ftN=70, uaN=-35, faN=30, uaF=35, faF=100, pin=("toeF", 132, GROUND))
+MA_F = STAND(thF=90, shF=0, ftF=70, uaF=-35, faF=30, uaN=35, faN=100, pin=("toeN", 132, GROUND))
+MA_MID = STAND(pin=("toeN", 132, GROUND))
+FIG["march"] = seq(1.8, MA_MID, MA_N, MA_MID, MA_F, MA_MID, times=[0, 0.25, 0.5, 0.75, 1])
+SB_HALF = P(t=112, thN=-58, shN=-58, ftN=5, thF=110, shF=-25, uaN=10, faN=10, uaF=10, faF=10,
+            pin=("handN", 150, GROUND), solve=("toeN", GROUND, ["thN", "shN"]))
+SB_PLANK = PLANK_HIGH(pin=("handN", 150, GROUND), solve=("toeN", GROUND, BODY))
+SB_HALF2 = P(t=112, thF=-58, shF=-58, ftF=5, thN=110, shN=-25, uaN=10, faN=10, uaF=10, faF=10,
+             pin=("handN", 150, GROUND), solve=("toeF", GROUND, ["thF", "shF"]))
+FIG["stepback_burpee"] = seq(4.6, STAND(pin=("toeN", 140, GROUND)), CROUCH_HANDS, SB_HALF, SB_PLANK, SB_HALF2,
+                             CROUCH_HANDS, STAND(pin=("toeN", 140, GROUND)),
+                             times=[0, 0.15, 0.3, 0.45, 0.6, 0.75, 1])
+
+
 SUB = 4  # tussenstappen per overgang
 
 

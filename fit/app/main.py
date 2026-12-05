@@ -2,6 +2,7 @@
 """Fit – web-app voor dagelijkse training. Serveert de frontend en een JSON-API op poort 8100."""
 import datetime as dt
 import json
+import re
 import mimetypes
 import os
 import traceback
@@ -17,7 +18,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -69,14 +70,18 @@ class App:
             "trained_today": t.trained_today(),
             "week": t.week(),
             "plan": self.with_media(t.today_plan()),
+            "quiet": t.quiet_today(), "quiet_before": t.quiet_before(),
+            "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
             "weight": weight, "bodyfat": fat,
         }
 
     def api_training(self, q):
         t = self.training
         return {"plan": self.with_media(t.today_plan()), "recent": t.recent(14),
+                "balance": t.balance(), "upcoming": t.upcoming(),
+                "quiet": t.quiet_today(),
                 "levels": [{"level": n, "describe": program.describe(n)} for n in range(1, program.MAX_LEVEL + 1)],
-                "library": {g: [{"key": k, "name": e["name"], "level": e["level"], "kind": e["kind"], "tip": e["tip"],
+                "library": {g: [{"key": k, "name": e["name"], "level": e["level"], "kind": e["kind"], "tip": e["tip"], "jump": e["jump"],
                                  "per_side": e["per_side"], "target": program.target(k, t.level())}
                                 for k, e in program.EXERCISES.items() if e["group"] == g] for g in program.GROUPS},
                 "groups": program.GROUPS}
@@ -104,6 +109,7 @@ class App:
         return {
             "level": self.training.level(),
             "rest_s": self.training.rest(),
+            "quiet_before": self.training.quiet_before(),
             "minutes": self.training.today_plan()["minutes"],
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
@@ -156,7 +162,13 @@ class App:
         return {"id": sid, "plan": self.with_media(plan)}
 
     def post_swap(self, body):
-        return self.with_media(self.training.swap(body["index"]))
+        return self.with_media(self.training.swap(body["index"], body.get("key")))
+
+    def api_alternatives(self, q):
+        return self.training.alternatives(q.get("index", [0])[0], q.get("alle", ["0"])[0] == "1")
+
+    def post_quiet(self, body):
+        return self.with_media(self.training.set_quiet_today(body.get("on")))
 
     def post_measurement_status(self, body):
         status = body.get("status")
@@ -184,6 +196,11 @@ class App:
             self.training.set_level(body["level"])
         if "rest_s" in body:
             self.store.set("rest_s", max(10, min(180, int(body["rest_s"]))))
+        if "quiet_before" in body:
+            qb = str(body["quiet_before"] or "")
+            if qb and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", qb):
+                raise ValueError("ongeldige tijd")
+            self.store.set("quiet_before", qb)
         if "reminder" in body:
             r = body["reminder"]
             cur = self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""})
@@ -224,6 +241,7 @@ GET_ROUTES = {
     "/api/import/status": "api_import_status",
     "/api/metingen": "api_measurements",
     "/api/voeding": "api_food",
+    "/api/training/alternatieven": "api_alternatives",
     "/api/boodschappen": "api_shopping",
 }
 POST_ROUTES = {
@@ -236,6 +254,7 @@ POST_ROUTES = {
     "/api/training/set": "post_session_set",
     "/api/training/klaar": "post_session_finish",
     "/api/training/wissel": "post_swap",
+    "/api/training/stil": "post_quiet",
     "/api/metingen/status": "post_measurement_status",
     "/api/niveau": "post_level",
     "/api/instellingen": "post_settings",

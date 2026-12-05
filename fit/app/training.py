@@ -30,6 +30,21 @@ class Training:
     def rest(self):
         return int(self.s.get("rest_s", 30))
 
+    def quiet_before(self):
+        """Tijd (UU:MM) tot wanneer de training automatisch stil is; leeg = uit."""
+        return self.s.get("quiet_before", "08:00")
+
+    def quiet_today(self):
+        override = self.s.get("quiet:" + today().isoformat())
+        if override is not None:
+            return bool(override)
+        qb = self.quiet_before()
+        return bool(qb) and dt.datetime.now().strftime("%H:%M") < qb
+
+    def set_quiet_today(self, on):
+        self.s.set("quiet:" + today().isoformat(), bool(on))
+        return self.today_plan()
+
     def set_level(self, level):
         level = program.clamp_level(level)
         if level != self.level():
@@ -73,15 +88,21 @@ class Training:
         """Het plan voor vandaag; wordt één keer per dag samengesteld en bewaard."""
         plan = None if fresh else self.s.get(self._plan_key())
         started = self.s.one("SELECT 1 FROM sessions WHERE day = ?", (today().isoformat(),))
+        quiet = self.quiet_today()
         if plan and not started and (plan.get("level") != self.level() or plan.get("v") != program.PLAN_VERSION
                                      or plan.get("rest") != self.rest()):
             plan = None
+        if plan and not started and bool(plan.get("quiet")) != quiet:
+            if quiet:   # alleen de springoefeningen vervangen, de rest blijft
+                plan = dict(program.make_quiet(plan, self.level(), self._recent_keys(), rest_s=self.rest()),
+                            level=plan.get("level"), rest=plan.get("rest"))
+                self.s.set(self._plan_key(), plan)
+            else:
+                plan = None
         if not plan:
-            rot = int(self.s.get("rotation", 0))
-            day = program.ROTATION[rot % len(program.ROTATION)]
-            drill_index = rot // len(program.ROTATION)
-            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day), drill_index,
-                                    rest_s=self.rest())
+            day = self.day_type()
+            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day),
+                                    rest_s=self.rest(), quiet=quiet)
             plan["level"] = self.level()
             plan["rest"] = self.rest()
             self.s.set(self._plan_key(), plan)
@@ -90,12 +111,25 @@ class Training:
             e["previous"] = prev_values.get(e["key"])
         return dict(plan, minutes=program.minutes(plan, self.rest()), rest_s=self.rest())
 
-    def swap(self, index):
+    def day_type(self, offset=0):
+        rot = int(self.s.get("rotation", 0)) + offset
+        return program.ROTATION[rot % len(program.ROTATION)]
+
+    def alternatives(self, index, any_group=False):
         plan = self.s.get(self._plan_key()) or self.today_plan()
         index = int(index)
         if not 0 <= index < len(plan["exercises"]):
             raise ValueError("ongeldige oefening")
-        plan = program.swap(plan, index, self.level(), self._recent_keys(), rest_s=self.rest())
+        return {"current": plan["exercises"][index], "quiet": self.quiet_today(),
+                "options": program.alternatives(plan, index, self.level(), self.quiet_today(), any_group)}
+
+    def swap(self, index, key=None):
+        plan = self.s.get(self._plan_key()) or self.today_plan()
+        index = int(index)
+        if not 0 <= index < len(plan["exercises"]):
+            raise ValueError("ongeldige oefening")
+        plan = program.swap(plan, index, self.level(), self._recent_keys(), rest_s=self.rest(), key=key,
+                            quiet=bool(plan.get("quiet")))
         plan.pop("minutes", None)
         plan.pop("rest_s", None)
         self.s.set(self._plan_key(), plan)
@@ -266,6 +300,34 @@ class Training:
 
     def snooze(self):
         self.s.set("suggest_snooze", (today() + dt.timedelta(days=SNOOZE_DAYS)).isoformat())
+
+    # --- balans ----------------------------------------------------------------
+    def balance(self, days=7):
+        """Gedane sets per spiergroep in de laatste `days` dagen, met het doel per week."""
+        since = (today() - dt.timedelta(days=days - 1)).isoformat()
+        rows = self.s.query("SELECT st.exercise, COUNT(*) AS n FROM sets st JOIN sessions se ON se.id = st.session_id "
+                            "WHERE se.day >= ? GROUP BY st.exercise", (since,))
+        per = {g: 0 for g in program.WEEKLY_TARGET}
+        for r in rows:
+            g = program.EXERCISES.get(r["exercise"], {}).get("group")
+            if g in per:
+                per[g] += r["n"]
+        return [{"group": g, "name": program.GROUPS[g], "sets": per[g], "target": t}
+                for g, t in program.WEEKLY_TARGET.items()]
+
+    def upcoming(self, n=7):
+        """Welk dagtype de komende dagen aan de beurt is (vanaf vandaag)."""
+        done = self.trained_today()
+        out = []
+        for i in range(n):
+            d = today() + dt.timedelta(days=i)
+            if i == 0 and done:
+                plan = self.s.get(self._plan_key()) or {}
+                out.append({"day": d.isoformat(), "type": plan.get("day"), "name": plan.get("day_name", ""), "done": True})
+                continue
+            t = self.day_type(i - (1 if done else 0))
+            out.append({"day": d.isoformat(), "type": t, "name": program.DAY_TYPES[t]["name"], "done": False})
+        return out
 
     # --- overzicht ------------------------------------------------------------
     def trained_today(self):
