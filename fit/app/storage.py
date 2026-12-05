@@ -43,6 +43,20 @@ CREATE TABLE IF NOT EXISTS meals (
     created     TEXT NOT NULL,
     updated     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS food_items (      -- één gelogd product uit een voedingsapp (Lifesum), via Gezondheid
+    app      TEXT NOT NULL,
+    uuid     TEXT NOT NULL,                     -- HKExternalUUID: uniek per gelogd product
+    day      TEXT NOT NULL,                     -- lokale datum
+    ts       TEXT NOT NULL,
+    meal     TEXT NOT NULL,                     -- ontbijt, lunch, diner, snack
+    name     TEXT NOT NULL DEFAULT '',
+    amount   TEXT NOT NULL DEFAULT '',
+    energy REAL, protein REAL, carbs REAL, fat REAL, fiber REAL, sugar REAL, satfat REAL,
+    sodium REAL, potassium REAL, cholesterol REAL,
+    imp      TEXT,                              -- id van de import die het product het laatst zag
+    PRIMARY KEY (app, uuid)
+);
+CREATE INDEX IF NOT EXISTS food_items_day ON food_items(day);
 CREATE TABLE IF NOT EXISTS menu (
     day     TEXT PRIMARY KEY,              -- lokale datum JJJJ-MM-DD
     meal_id INTEGER NOT NULL

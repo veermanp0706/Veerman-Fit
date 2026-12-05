@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 – 5 december 2026
+- **Voeding per maaltijd** (nieuw scherm, via *Vandaag gegeten* op Voeding): kies **Dag**, **Week** of **Maand** en blader terug in de tijd.
+  - **Dag:** totaal kcal (met je dagdoel), verdeling over ontbijt, lunch, diner en snacks, eiwit/koolhydraten/vet in grammen en als aandeel, per maaltijd een rij, en vezels, suiker, verzadigd vet, natrium en water.
+  - **Week en maand:** staafgrafiek per dag opgebouwd uit de maaltijden (met y-as in kcal en het gemiddelde), gemiddelden per maaltijd en voedingsstoffen; de maand vergelijkt met de vorige maand.
+  - **Producten:** tik op een maaltijd voor de producten met hoeveelheid, kcal en voedingsstoffen.
+  - Alles komt uit Lifesum via Apple Gezondheid: maaltijdtype, productnaam en hoeveelheid staan bij elke meting.
+- **Kaart Vandaag gegeten** op Voeding vervangt *Uit Lifesum*: kcal per maaltijd tot nu toe en hoeveel je nog over hebt tot je dagdoel.
+- **Dagdoel energie** in Instellingen → Voeding.
+- **Onvolledige dagen** (onder 800 kcal) tellen niet mee in gemiddelden en zijn lichter getekend; ook in *Eten en gewicht* (Inzicht).
+- **Import per product:** elk gelogd product wordt apart bewaard (op het unieke product-ID van Lifesum). Twee producten met evenveel kcal in dezelfde maaltijd gaan daardoor niet meer verloren, en producten die je in Lifesum verwijdert verdwijnen bij de volgende import. **Importeer je Gezondheid-export na het bijwerken één keer opnieuw.**
+
 ## 0.5.1 – 5 december 2026
 - **Import onderzoekt je voedingsgegevens:** na het importeren van je Gezondheid-export toont Instellingen onder *Voeding in je export* wat apps zoals Lifesum naar Gezondheid schrijven: welke voedingsstoffen, of er productnamen en extra gegevens (zoals het type maaltijd) bij staan, en op hoeveel tijdstippen per dag. Met *Kopieer rapport* kun je het geheel delen. Dit is de basis voor *Voeding per maaltijd*.
 - De import onthoudt nu uit welke app een meting komt, en leest ook vezels, suiker, verzadigd vet, natrium, kalium, cholesterol en water in.

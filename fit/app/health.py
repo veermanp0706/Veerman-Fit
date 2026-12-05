@@ -23,6 +23,14 @@ HK_TYPES = {
     "HKQuantityTypeIdentifierDietaryWater": "water",
 }
 DIETARY_PREFIX = "HKQuantityTypeIdentifierDietary"
+FOOD_COLUMNS = ("energy", "protein", "carbs", "fat", "fiber", "sugar", "satfat", "sodium", "potassium", "cholesterol")
+MEALS = {"breakfast": "ontbijt", "lunch": "lunch", "dinner": "diner", "snack": "snack", "snacks": "snack"}
+
+
+def food_upsert(col):
+    return (f"INSERT INTO food_items(app, uuid, day, ts, meal, name, amount, imp, {col}) VALUES(?,?,?,?,?,?,?,?,?) "
+            f"ON CONFLICT(app, uuid) DO UPDATE SET {col} = excluded.{col}, day = excluded.day, ts = excluded.ts, "
+            f"meal = excluded.meal, name = excluded.name, amount = excluded.amount, imp = excluded.imp")
 
 INSERT = "INSERT OR IGNORE INTO measurements(type, ts, day, value, source) VALUES(?, ?, ?, ?, ?)"
 # import: onthoudt ook de app die de waarde schreef (sourceName); bestaande rijen houden hun status
@@ -156,6 +164,15 @@ class Importer:
     def _iter(self, f, st):
         batch, root, in_corr = [], None, 0
         sv = Survey()
+        imp = dt.datetime.now().strftime("%Y%m%d%H%M%S")
+        food = {c: [] for c in FOOD_COLUMNS}
+        food_apps = set()
+
+        def flush_food():
+            for c, rows in food.items():
+                if rows:
+                    self.store.executemany(food_upsert(c), rows)
+                    rows.clear()
         for event, el in ET.iterparse(f, events=("start", "end")):
             if root is None and event == "start":
                 root = el
@@ -178,7 +195,19 @@ class Importer:
                 try:
                     when = parse_date(el.get("startDate"))
                     value = normalize(kind, float(el.get("value")), el.get("unit"))
-                    batch.append(row(kind, when, value, "import") + ((el.get("sourceName") or "")[:60],))
+                    app = (el.get("sourceName") or "")[:60]
+                    meta = {m.get("key"): m.get("value") for m in el.iter("MetadataEntry")} if kind in FOOD_COLUMNS else {}
+                    uuid = meta.get("HKExternalUUID")
+                    if uuid and not in_corr:
+                        # een product uit een voedingsapp: per product bewaren, met maaltijd, naam en hoeveelheid
+                        meal = MEALS.get((meta.get("Meal") or "").strip().lower(), "snack")
+                        r = row(kind, when, value, "import")
+                        food[kind].append((app, uuid, r[2], r[1], meal, (meta.get("HKFoodType") or "").strip()[:120],
+                                           (meta.get("Amount") or "").strip(" ·")[:80], imp, value))
+                        food_apps.add(app)
+                        st["counts"]["producten"] = st["counts"].get("producten", 0) + (kind == "energy")
+                    else:
+                        batch.append(row(kind, when, value, "import") + (app,))
                     st["counts"][kind] = st["counts"].get(kind, 0) + 1
                 except (TypeError, ValueError):
                     pass
@@ -189,8 +218,21 @@ class Importer:
                 st["new"] += self.store.executemany(INSERT_APP, batch)
                 batch = []
                 time.sleep(0)  # andere verzoeken voorrang geven
+            if sum(len(v) for v in food.values()) >= 4000:
+                flush_food()
+                time.sleep(0)
         if batch:
             st["new"] += self.store.executemany(INSERT_APP, batch)
+        flush_food()
+        # producten die in Lifesum zijn verwijderd staan niet meer in de (volledige) export: opruimen
+        for app in food_apps:
+            self.store.execute("DELETE FROM food_items WHERE app = ? AND (imp IS NULL OR imp <> ?)", (app, imp))
+        if food_apps:
+            # de losse energie-/eiwitmetingen van vóór 0.6.0 zijn vervangen door de producten
+            marks = ",".join("?" * len(food_apps))
+            self.store.execute(f"DELETE FROM measurements WHERE type IN ('energy','protein','carbs','fat','fiber','sugar',"
+                               f"'satfat','sodium','potassium','cholesterol') AND source = 'import' "
+                               f"AND (app IN ({marks}) OR app = '')", tuple(food_apps))
         report = sv.report()
         self.store.set("health_survey", report)
         st["survey"] = report

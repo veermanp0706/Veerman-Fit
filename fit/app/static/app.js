@@ -198,8 +198,8 @@
   }
 
   // ---------- router ----------
-  const ROUTES = { vandaag: renderToday, training: renderTraining, voeding: renderVoeding, weekmenu: renderWeekmenu, maaltijden: renderMeals, boodschappen: renderShopping, inzicht: renderInsight, instellingen: renderSettings };
-  const TAB_OF = { weekmenu: 'voeding', maaltijden: 'voeding', boodschappen: 'voeding' };
+  const ROUTES = { vandaag: renderToday, training: renderTraining, voeding: renderVoeding, weekmenu: renderWeekmenu, maaltijden: renderMeals, boodschappen: renderShopping, 'per-maaltijd': renderPerMeal, inzicht: renderInsight, instellingen: renderSettings };
+  const TAB_OF = { weekmenu: 'voeding', maaltijden: 'voeding', boodschappen: 'voeding', 'per-maaltijd': 'voeding' };
   let flow = null; // actieve training
 
   function route() {
@@ -448,7 +448,9 @@
     const days = d.week.days.map((x) => `<a href="#weekmenu" class="day-row${x.today ? ' today' : ''}">${dayRow(x, `<span class="muted">${ICON.chev}</span>`)}</a>`).join('');
     const stat = (v, unit, lbl) => `<div><div class="num" style="font-size:24px;white-space:nowrap">${nl(v, 0)}<span class="muted" style="font-size:13px"> ${unit}</span></div><div class="small muted">${lbl}</div></div>`;
     let lifesum;
-    if (n.avg) {
+    if (d.has_items) {
+      lifesum = todayEatenCard(d.today);
+    } else if (n.avg) {
       const max = Math.max(...n.daily.map((x) => x.energy), 1);
       const bars = n.daily.map((x, i) => `<div class="bar-col"><div style="height:${Math.round(x.energy / max * 70)}px;background:${i === n.daily.length - 1 ? ACCENT : 'rgba(255,255,255,0.2)'}"></div><span>${'zmdwdvz'[parseDay(x.day).getDay()].toUpperCase()}</span></div>`).join('');
       lifesum = `
@@ -654,6 +656,171 @@
     });
   }
 
+  // ---------- voeding per maaltijd ----------
+  const MEAL_COLOR = { ontbijt: '#FFB870', lunch: '#5CC8F2', diner: ACCENT, snack: VIOLET };
+  const MEAL_ORDER = ['ontbijt', 'lunch', 'diner', 'snack'];
+  const MEAL_NAME = { ontbijt: 'Ontbijt', lunch: 'Lunch', diner: 'Diner', snack: 'Snacks' };
+  const MACRO = [['protein', 'Eiwit', 'rgba(242,244,250,0.9)'], ['carbs', 'Koolh.', 'rgba(242,244,250,0.55)'], ['fat', 'Vet', 'rgba(242,244,250,0.28)']];
+  const kc = (v) => nl(v, 0);
+  function stackBar(parts, h = 12) {
+    const tot = parts.reduce((a, p) => a + p[0], 0);
+    if (!tot) return `<div style="height:${h}px;border-radius:${h / 2}px;background:rgba(255,255,255,0.08)"></div>`;
+    return `<div class="stack" style="height:${h}px;border-radius:${h / 2}px">${parts.filter((p) => p[0] > 0).map((p) => `<div style="flex:${p[0]};background:${p[1]}"></div>`).join('')}</div>`;
+  }
+  const dots = (items) => `<div class="dots">${items.map(([t, c, extra]) => `<span><i style="background:${c}"></i>${esc(t)}${extra ? ' ' + extra : ''}</span>`).join('')}</div>`;
+  function macroBlock(m) {
+    if (!m) return '';
+    return `${stackBar(MACRO.map(([k, , c]) => [m[k].pct, c]), 10)}
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px">${MACRO.map(([k, n, c]) => `
+        <div><div class="num" style="font-size:22px">${m[k].g} <span class="muted" style="font-size:13px">g</span></div>
+          <div class="small muted"><i class="sw" style="background:${c}"></i>${n} · ${m[k].pct}%</div></div>`).join('')}</div>`;
+  }
+  function todayEatenCard(t) {
+    const parts = t.meals.map((m) => [m.energy, MEAL_COLOR[m.meal]]);
+    const left = t.goal ? t.goal - t.energy : null;
+    if (left > 0) parts.push([left, 'rgba(255,255,255,0.08)']);
+    return `
+      <div class="between" style="align-items:baseline"><h2 class="eyebrow" style="margin:0">Vandaag gegeten</h2><span class="small muted">uit Lifesum</span></div>
+      <div class="between" style="align-items:baseline;margin-top:4px"><div class="num" style="font-size:34px">${kc(t.energy)} <span class="muted" style="font-size:15px">KCAL</span></div>
+        <span class="small muted" style="font-size:14px">${t.goal ? (left > 0 ? `nog ±${kc(left)} tot je doel` : `${kc(-left)} boven je doel`) : ''}</span></div>
+      <div style="margin-top:10px">${stackBar(parts)}</div>
+      ${dots(t.meals.map((m) => [m.name, MEAL_COLOR[m.meal], m.energy ? kc(m.energy) : '–']))}
+      <div class="small muted" style="margin-top:10px">${t.macros.protein.g} g eiwit · ${t.macros.carbs.g} g koolh. · ${t.macros.fat.g} g vet</div>
+      <a class="link accent" href="#per-maaltijd" style="padding-left:0">Per maaltijd, dag, week en maand ${ICON.chev}</a>`;
+  }
+
+  let pmKind = 'dag', pmDate = null;
+  function pmShift(dir) {
+    const t = parseDay(pmDate);
+    if (pmKind === 'dag') t.setDate(t.getDate() + dir);
+    else if (pmKind === 'week') t.setDate(t.getDate() + 7 * dir);
+    else { t.setDate(1); t.setMonth(t.getMonth() + dir); }
+    pmDate = isoDay(t);
+    renderPerMeal();
+  }
+  const MONTHS_LONG = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+  const DAYS_SHORT = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  function stackedChart(days, avg) {
+    const W = 340, H = 210, pl = 40, pr = 8, pt = 22, pb = 24, iw = W - pl - pr, ih = H - pt - pb;
+    const max = Math.max(1000, ...days.map((d) => d.meals.reduce((a, b) => a + b, 0)), avg || 0);
+    const tk = ticksFor(0, max, 4, true), top = tk[tk.length - 1];
+    const Y = (v) => pt + ih * (1 - v / top);
+    let s = `<svg class="axis-chart" width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Energie per dag in kcal, opgebouwd uit ontbijt, lunch, diner en snacks">`;
+    s += `<text x="${pl - 6}" y="11" text-anchor="end" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" letter-spacing="1" fill="#A3A9BC">KCAL</text>`;
+    tk.forEach((v, i) => { const y = Y(v); s += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${i ? 0.07 : 0.14})"/><text x="${pl - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-family="Barlow, sans-serif" font-size="11" fill="#A3A9BC">${fmtTick(v)}</text>`; });
+    const n = days.length, slot = iw / n, bw = slot * (n > 10 ? 0.55 : 0.62);
+    const every = n > 10 ? 5 : 1;
+    days.forEach((d, i) => {
+      const x = pl + slot * i + (slot - bw) / 2;
+      let base = 0;
+      d.meals.forEach((v, j) => {
+        if (!v) return;
+        const y0 = Y(base), y1 = Y(base + v);
+        s += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1 - 1.2).toFixed(1)}" rx="2" fill="${MEAL_COLOR[MEAL_ORDER[j]]}" opacity="${d.logged && !d.complete ? 0.35 : 1}"/>`;
+        base += v;
+      });
+      const t = parseDay(d.day);
+      const lbl = n > 10 ? (t.getDate() === 1 || t.getDate() % every === 0 ? String(t.getDate()) : '') : DAYS_SHORT[t.getDay()];
+      if (lbl) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="Barlow, sans-serif" font-size="11" fill="#A3A9BC">${lbl}</text>`;
+    });
+    if (avg) { const y = Y(avg); s += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="#F2F4FA" stroke-dasharray="4 4" stroke-opacity="0.6"/><text x="${W - pr}" y="${(y - 5).toFixed(1)}" text-anchor="end" font-family="Barlow, sans-serif" font-size="11" fill="#F2F4FA">gem. ${kc(avg)}</text>`; }
+    return s + '</svg>';
+  }
+  function extrasBlock(x) {
+    if (!x) return '';
+    const it = [[x.fiber, 'g', 'vezels'], [x.sugar, 'g', 'suiker'], [x.satfat, 'g', 'verz. vet'], [nl(x.sodium / 1000, 1), 'g', 'natrium']];
+    if (x.water) it.push([nl(x.water / 1000, 1), 'l', 'water']);
+    return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${it.map(([v, u, n]) => `<div><div class="num" style="font-size:20px">${v} <span class="muted" style="font-size:12px">${u}</span></div><div class="small muted">${n}</div></div>`).join('')}</div>`;
+  }
+  function mealTable(rows) {
+    return `<div class="mt-head"><span></span><span>Maaltijd</span><span>kcal/dag</span><span>deel</span><span>eiwit</span></div>
+      ${rows.map((m) => `<div class="mt-row"><i style="background:${MEAL_COLOR[m.meal]}"></i><span>${esc(m.name)}</span><span class="num">${kc(m.energy)}</span><span class="muted">${m.share}%</span><span class="muted">${m.protein} g</span></div>`).join('')}`;
+  }
+
+  async function renderPerMeal() {
+    const today = isoDay(new Date());
+    if (!pmDate) pmDate = today;
+    const d = await api(`api/voeding/periode?soort=${pmKind}&datum=${pmDate}`);
+    const seg = `<div class="seg wide" role="group" aria-label="Periode">${['dag', 'week', 'maand'].map((k) => `<button data-k="${k}" class="${k === pmKind ? 'on' : ''}" aria-pressed="${k === pmKind}">${k}</button>`).join('')}</div>`;
+    let label, sub, atEnd;
+    if (pmKind === 'dag') {
+      const t = parseDay(d.day);
+      label = `${DAYS_SHORT[t.getDay()]} ${t.getDate()} ${MONTHS[t.getMonth()]}`;
+      const diff = Math.round((parseDay(today) - t) / 864e5);
+      sub = diff === 0 ? 'vandaag' : diff === 1 ? 'gisteren' : String(t.getFullYear());
+      atEnd = d.day >= today;
+    } else if (pmKind === 'week') {
+      label = `week ${d.weeknr}`; sub = `${shortDate(d.start)} – ${shortDate(d.end)}`; atEnd = d.end >= today;
+    } else {
+      const t = parseDay(d.start);
+      label = MONTHS_LONG[t.getMonth()]; sub = `${d.complete_days} van ${d.total_days} dagen volledig`; atEnd = d.end >= today;
+    }
+    const navRow = `<div class="between"><button class="icon-btn" id="pm-prev" aria-label="Vorige">${ICON.back}</button>
+      <div style="text-align:center"><div class="num" style="font-size:20px;letter-spacing:.06em;text-transform:uppercase">${label}</div><div class="small muted">${sub}</div></div>
+      <button class="icon-btn" id="pm-next" aria-label="Volgende"${atEnd ? ' disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>`;
+    let body;
+    if (pmKind === 'dag') {
+      const empty = !d.items;
+      body = empty ? `<section class="card soft"><p class="muted" style="margin:0">Op deze dag is niets gelogd in Lifesum (of nog niet geïmporteerd).</p></section>` : `
+        <section class="card">
+          <div class="between" style="align-items:baseline"><h2 class="eyebrow" style="margin:0">Totaal</h2>${d.goal ? `<span class="small muted">doel ${kc(d.goal)}</span>` : ''}</div>
+          <div class="num" style="font-size:40px;margin-top:4px">${kc(d.energy)} <span class="muted" style="font-size:16px">KCAL</span></div>
+          ${d.complete ? '' : `<p class="small" style="color:#FFB870;margin:4px 0 0">Onvolledig gelogd (onder 800 kcal): telt niet mee in gemiddelden.</p>`}
+          <div style="margin-top:12px"><div class="small muted" style="margin-bottom:6px">Verdeling over de maaltijden</div>${stackBar(d.meals.map((m) => [m.energy, MEAL_COLOR[m.meal]]), 14)}
+            ${dots(d.meals.map((m) => [m.name, MEAL_COLOR[m.meal], m.share + '%']))}</div>
+          <div style="margin-top:16px"><div class="small muted" style="margin-bottom:6px">Voedingsstoffen (aandeel in kcal)</div>${macroBlock(d.macros)}</div>
+        </section>
+        <section class="card" style="padding:4px 18px">${d.meals.map((m) => `
+          <button class="meal-line" data-meal="${m.meal}"${m.items ? '' : ' disabled'}>
+            <i style="background:${MEAL_COLOR[m.meal]}"></i>
+            <span class="grow" style="min-width:0"><span style="display:block;font-size:17px">${m.name}</span><span class="small muted">${m.items ? `${m.protein} g eiwit · ${m.carbs} g koolh. · ${m.fat} g vet · ${m.items} ${m.items === 1 ? 'product' : 'producten'}` : 'niets gelogd'}</span></span>
+            <span style="text-align:right"><span class="num" style="display:block;font-size:22px">${kc(m.energy)}</span><span class="small muted" style="font-size:12px">kcal · ${m.share}%</span></span>
+            <span class="muted">${m.items ? ICON.chev : ''}</span></button>`).join('')}</section>
+        <section class="card soft"><h2 class="eyebrow" style="margin:0 0 4px">Meer voedingsstoffen</h2>
+          <p class="small muted" style="margin:0 0 10px">Opgeteld uit je producten in Lifesum; water is het dagtotaal.</p>${extrasBlock(d.extras)}</section>`;
+    } else {
+      const inc = d.incomplete.length;
+      body = !d.avg ? `<section class="card soft"><p class="muted" style="margin:0">Geen volledig gelogde dagen in deze ${pmKind}.</p></section>` : `
+        <section class="card">
+          <div class="between" style="align-items:baseline"><h2 class="eyebrow" style="margin:0">Gemiddeld per dag</h2>
+            <span class="small muted">${pmKind === 'maand' ? 'vs. vorige maand' : `${d.complete_days} van ${d.total_days} dagen`}</span></div>
+          <div class="between" style="align-items:baseline;margin-top:4px"><div class="num" style="font-size:40px">${kc(d.avg)} <span class="muted" style="font-size:16px">KCAL</span></div>
+            ${pmKind === 'maand' && d.prev_avg ? `<span class="${d.avg <= d.prev_avg ? 'accent' : 'muted'}" style="font-size:14px">${signed(d.avg - d.prev_avg, 0)} kcal</span>` : ''}</div>
+          <div style="margin-top:8px">${stackedChart(d.days, d.avg)}</div>
+          ${dots(MEAL_ORDER.map((m) => [MEAL_NAME[m], MEAL_COLOR[m]]))}
+          <p class="small muted" style="margin:8px 0 0">${inc ? `${inc} ${inc === 1 ? 'dag' : 'dagen'} onder 800 kcal (lichter getekend) ${inc === 1 ? 'telt' : 'tellen'} niet mee.` : 'Alleen volledig gelogde dagen tellen mee.'}</p>
+        </section>
+        <section class="card"><h2 class="eyebrow" style="margin:0 0 10px">Per maaltijd, gemiddeld</h2>${mealTable(d.meals)}</section>
+        <section class="card soft"><h2 class="eyebrow" style="margin:0 0 8px">Voedingsstoffen per dag</h2>${macroBlock(d.macros)}
+          <div style="margin-top:14px">${extrasBlock(d.extras)}</div></section>`;
+    }
+    view.innerHTML = `
+      <header class="row"><a class="icon-btn" href="#voeding" aria-label="Terug naar Voeding">${ICON.back}</a>
+        <div><div class="eyebrow">Uit Lifesum</div><h1 class="h1" style="font-size:32px;margin-top:2px">Per maaltijd</h1></div></header>
+      ${seg}${navRow}${body}`;
+    view.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { pmKind = b.dataset.k; renderPerMeal(); }; });
+    $('#pm-prev').onclick = () => pmShift(-1);
+    $('#pm-next').onclick = () => { if (!atEnd) pmShift(1); };
+    view.querySelectorAll('[data-meal]').forEach((b) => { b.onclick = () => mealSheet(d.day, b.dataset.meal); });
+  }
+
+  async function mealSheet(day, meal) {
+    const sheet = openSheet('<p class="muted">Laden…</p>');
+    const m = await api(`api/voeding/maaltijd?datum=${day}&maaltijd=${meal}`);
+    const t = parseDay(day);
+    $('#sheet-card', sheet).innerHTML = `
+      <div class="between" style="align-items:flex-start">
+        <div><div class="row" style="gap:8px"><i class="sw" style="background:${MEAL_COLOR[meal]};width:10px;height:10px"></i><span class="eyebrow">${DAYS[t.getDay()]} ${t.getDate()} ${MONTHS[t.getMonth()].toUpperCase()}</span></div>
+          <h2 id="sheet-title" class="h1" style="font-size:32px;margin-top:6px">${esc(m.name)}</h2></div>
+        <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>
+      <div class="between" style="align-items:baseline;margin-top:10px"><div class="num" style="font-size:34px">${kc(m.energy)} <span class="muted" style="font-size:15px">KCAL</span></div><span class="small muted">${m.share}% van de dag</span></div>
+      <div style="margin-top:10px">${macroBlock(m.macros)}</div>
+      <h3 class="eyebrow" style="margin:16px 0 2px">Producten</h3>
+      ${m.items.map((p) => `<div class="prod"><span><span style="display:block;font-size:16px">${esc(p.name)}</span><span class="small muted">${p.amount ? esc(p.amount) + ' · ' : ''}E ${p.protein} · K ${p.carbs} · V ${p.fat} g</span></span>
+        <span class="num" style="font-size:18px;white-space:nowrap">${kc(p.energy)} <span class="muted" style="font-size:12px">kcal</span></span></div>`).join('')}`;
+    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+  }
+
   // ---------- inzicht ----------
   function energyCard(d, w) {
     const e = d.energy, last = e[e.length - 1][1], first = e[0][1];
@@ -674,6 +841,7 @@
           left: { unit: 'kg', color: ACCENT, lines: wpts.length > 1 ? [{ pts: wpts }] : [] , zero: false },
           right: { unit: 'kcal', color: VIOLET, bars: e, zero: true } })}</div>
         ${legend([['Gewicht · linker as (kg)', ACCENT], ['Energie per dag · rechter as (kcal)', VIOLET, true]])}
+        <div class="small muted" style="margin-top:6px;font-size:12px">Gemiddelde van volledig gelogde dagen${d.energy_low ? `; ${d.energy_low} ${d.energy_low === 1 ? 'dag' : 'dagen'} onder 800 kcal niet meegeteld` : ''}. De laatste staaf is de lopende week, t/m vandaag.</div>
       </section>`;
   }
 
@@ -763,6 +931,13 @@
           <select id="rest" class="input">${[20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${s === d.rest_s ? 'selected' : ''}>${s} s</option>`).join('')}</select></div>
       </section>
 
+      <div class="eyebrow" style="margin-top:10px">Voeding</div>
+      <section class="card" style="padding:4px 18px">
+        <div class="field"><div><label for="kgoal" class="label">Dagdoel energie</label><div class="small muted">Gebruikt op Vandaag gegeten en per dag</div></div>
+          <span class="row" style="gap:6px"><input id="kgoal" class="input" inputmode="numeric" value="${d.kcal_goal ?? ''}" placeholder="2100" style="width:90px;text-align:right"><span class="small muted">kcal</span></span></div>
+        <p class="small muted" style="margin:0 0 12px;line-height:1.45">Ontbijt, lunch, diner en snacks komen rechtstreeks uit Lifesum, net als productnamen en hoeveelheden. Dagen onder 800 kcal tellen als onvolledig.</p>
+      </section>
+
       <div class="eyebrow" style="margin-top:10px">Herinnering</div>
       <section class="card" style="padding:4px 18px">
         <div class="field"><label for="rem-on"><span style="display:block">Herinner me</span><span class="small muted">Alleen als ik nog niet getraind heb</span></label>
@@ -806,6 +981,7 @@
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
     $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
+    $('#kgoal').onchange = (e) => save({ kcal_goal: e.target.value.replace(/\D/g, '') });
     const sc = $('#survey-copy');
     if (sc) sc.onclick = async () => {
       const text = JSON.stringify(d.last_import.survey, null, 1);

@@ -25,16 +25,45 @@ def seed(store):
         when = dt.datetime.combine(d, dt.time(7, rnd.randint(0, 40))).astimezone()
         rows.append(health.row("weight", when, round(w, 1), "import"))
         rows.append(health.row("bodyfat", when, round(f, 1), "import"))
-    # voeding uit "Lifesum": 3 weken, drie maaltijden per dag
-    for i in range(21, 0, -1):
+    # voeding uit "Lifesum": 70 dagen producten per maaltijd (zoals Lifesum ze via Gezondheid schrijft)
+    PRODUCTS = {
+        "ontbijt": [("Muesli crunchy", "1 Portie (50 g)", 210, 5, 32, 7), ("Halfvolle melk", "200 ml", 92, 7, 9, 3),
+                    ("Volkoren brood", "2 Snee (70 g)", 180, 8, 30, 2), ("Ei", "2 middelgroot (110 g)", 150, 13, 1, 10),
+                    ("Banaan", "1 middelgroot", 105, 1, 24, 0), ("Griekse yoghurt", "150 g", 145, 9, 6, 9)],
+        "lunch": [("Volkoren brood", "2 Snee (70 g)", 180, 8, 30, 2), ("Kipfilet (beleg)", "3 Plakje (13 g)", 44, 9, 0, 1),
+                  ("Geraspte kaas", "1 handje (20 g)", 80, 5, 0, 7), ("Hüttenkäse", "100 g", 98, 12, 3, 4),
+                  ("Komkommer", "100 g", 12, 1, 2, 0), ("Appel", "1 middelgroot (180 g)", 72, 0, 17, 0),
+                  ("Tomatensoep", "1 kom (250 ml)", 120, 4, 15, 4)],
+        "diner": [("Rijst", "1 Portie (75 g)", 270, 5, 58, 1), ("Kipdijfilet", "150 g", 250, 30, 0, 14),
+                  ("Wokgroente", "200 g", 60, 3, 9, 1), ("Spaghetti", "1 Portie (90 g)", 320, 11, 63, 2),
+                  ("Rundergehakt", "125 g", 300, 24, 0, 22), ("Aardappelen", "200 g", 160, 4, 34, 0),
+                  ("Boerenkool", "200 g", 70, 6, 6, 1), ("Rookworst", "½ stuk (100 g)", 300, 13, 3, 27)],
+        "snack": [("Kruidnoten", "2 handje (40 g)", 180, 2, 28, 7), ("Pinda's", "1 handje (25 g)", 150, 7, 4, 12),
+                  ("Proteïnereep", "1 reep (45 g)", 190, 15, 17, 7), ("Appel", "1 middelgroot (180 g)", 72, 0, 17, 0)],
+    }
+    TS = {"ontbijt": 8, "lunch": 12, "diner": 20, "snack": 15}
+    uid, food_rows = 8940000000, []
+    for i in range(70, -1, -1):
         d = today - dt.timedelta(days=i)
-        for hour, share in ((8, .25), (12, .3), (18, .45)):
-            when = dt.datetime.combine(d, dt.time(hour, 0)).astimezone()
-            kcal = rnd.uniform(1800, 2400) * share
-            rows += [health.row("energy", when, round(kcal), "import"),
-                     health.row("protein", when, round(kcal * .3 / 4), "import"),
-                     health.row("carbs", when, round(kcal * .42 / 4), "import"),
-                     health.row("fat", when, round(kcal * .28 / 9), "import")]
+        partial = i == 0 or rnd.random() < 0.06          # vandaag en af en toe een dag half gelogd
+        for meal, items in PRODUCTS.items():
+            if partial and meal in ("diner", "snack" if i else "diner"):
+                continue
+            if i == 0 and meal == "snack":
+                continue
+            pick = rnd.sample(items, k=min(len(items), {"ontbijt": 3, "lunch": 4, "diner": 4, "snack": 2}[meal]))
+            for name, amount, kcal, p, c, f in pick:
+                uid += 1
+                when = dt.datetime.combine(d, dt.time(TS[meal], 0))
+                k = rnd.uniform(0.85, 1.15)
+                food_rows.append(("Lifesum", str(uid), d.isoformat(), when.isoformat(), meal, name, amount,
+                                  round(kcal * k), round(p * k, 1), round(c * k, 1), round(f * k, 1),
+                                  round(c * k * 0.12, 1), round(c * k * 0.25, 1), round(f * k * 0.35, 1), round(kcal * k * 0.9)))
+        if not partial:
+            rows.append(health.row("water", dt.datetime.combine(d, dt.time(22, 0)).astimezone(), rnd.randint(1400, 2200), "import"))
+    store.executemany("INSERT INTO food_items(app, uuid, day, ts, meal, name, amount, energy, protein, carbs, fat, "
+                      "fiber, sugar, satfat, sodium) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", food_rows)
+    store.set("kcal_goal", 2100)
     store.executemany(health.INSERT, rows)
     now = dt.datetime.now().isoformat(timespec="seconds")
     demo_meals = (
