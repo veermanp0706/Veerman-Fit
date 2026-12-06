@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 – 6 december 2026
+- **Voeding verwijderd:** het tabblad Voeding, de Lifesum-gegevens, het kcal-dagdoel en het importeren van de Gezondheid-export zijn weg. Onderin staan nu drie tabbladen: Vandaag, Training, Inzicht.
+- **Nieuw op Vandaag:**
+  - *Beweging:* stappen tegenover je stappendoel, met afstand en verdiepingen.
+  - *Herstel:* slaap van afgelopen nacht en je rusthartslag.
+  - *Deze week:* per dag getraind en stappendoel gehaald.
+- **Nieuw op Inzicht:** stappen per dag (met stippellijn voor je doel), slaap per nacht en rusthartslag. Periode kiezen kan nu ook per **week**.
+- **Instellingen:** *Stappendoel* (standaard 8.000) vervangt het kcal-dagdoel. Bij Apple Gezondheid koppel je nu ook stappen, afstand, verdiepingen, slaap en rusthartslag; Fit herkent ze meestal zelf.
+
 ## 0.7.0 – 6 december 2026
 - **Rustiger en consistenter**: elk tabblad heeft één taak en dezelfde opbouw (kop met tandwiel rechtsboven, kaarten met een kop in kapitalen, één groot getal en een toelichting).
   - **Vandaag** is een samenvatting met vier kaarten: *Training* (reeks, training van vandaag, stil-schakelaar, start), *Voeding* (kcal tegen je dagdoel, voedingsstoffen, verdeling per maaltijd), *Lichaam* (laatste gewicht en vet, verschil met een week eerder) en *Deze week* (per dag getraind en binnen/boven dagdoel).

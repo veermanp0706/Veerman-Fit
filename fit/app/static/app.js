@@ -136,14 +136,14 @@
         const bw = Math.max(2, barW * 0.62);
         sd.bars.forEach((b, i) => {
           const x = X(parseDay(b[0]).getTime()) - bw / 2, y = S.Y(b[1]);
-          out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, pt + ih - y).toFixed(1)}" rx="${Math.min(3, bw / 3).toFixed(1)}" fill="${sd.color}" opacity="${i === sd.bars.length - 1 ? 1 : 0.4}"/>`;
+          out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, pt + ih - y).toFixed(1)}" rx="${Math.min(3, bw / 3).toFixed(1)}" fill="${b[2] || sd.color}" opacity="${b[2] ? 1 : i === sd.bars.length - 1 ? 1 : 0.4}"/>`;
           if (sd.labels) out += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" fill="#A3A9BC">${fmtTick(b[1])}</text>`;
         });
       }
       for (const l of sd.lines || []) {
         if (!l.pts.length) continue;
         const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), S.Y(p[1])]);
-        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}"${l.dash ? ` stroke-dasharray="${l.dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       }
       return out;
     };
@@ -198,7 +198,7 @@
   }
 
   // ---------- router ----------
-  const ROUTES = { vandaag: renderToday, training: renderTraining, voeding: renderPerMeal, inzicht: renderInsight, instellingen: renderSettings };
+  const ROUTES = { vandaag: renderToday, training: renderTraining, inzicht: renderInsight, instellingen: renderSettings };
   const TAB_OF = {};
   let flow = null; // actieve training
 
@@ -236,19 +236,28 @@
           <span class="switch"><input type="checkbox" id="quiet"${d.quiet ? ' checked' : ''} aria-label="Stille training"><span></span></span></label>`}
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Gedaan ✓ · nog een training' : 'Start training'}</button>
       </section>`;
-    // voeding
-    const t = d.food_today;
-    const voeding = !t ? `
-      <section class="card soft">${cardHead('Voeding')}
-        <p class="small muted" style="margin:8px 0 12px">Nog geen voeding uit Lifesum. Importeer je Gezondheid-export in Instellingen.</p>
+    // beweging
+    const a = d.activity;
+    const left = a.steps != null ? a.goal - a.steps : null;
+    const beweging = a.steps == null ? `
+      <section class="card soft">${cardHead('Beweging')}
+        <p class="small muted" style="margin:8px 0 12px">Nog geen stappen binnen. Zet de stappensensor aan in de Home Assistant-app en koppel hem in Instellingen.</p>
         <a class="btn sm glass" href="#instellingen">Naar instellingen</a></section>` : `
       <section class="card">
-        ${cardHead('Voeding', 'Per maaltijd', '#voeding')}
-        <div class="row" style="gap:16px;margin-top:10px">${goalRing(t.energy, t.goal)}
-          <div class="grow"><div class="num" style="font-size:30px;line-height:1">${kc(t.energy)}${t.goal ? ` <span class="muted" style="font-size:15px">/ ${kc(t.goal)} KCAL</span>` : ' <span class="muted" style="font-size:15px">KCAL</span>'}</div>
-            <div class="small muted" style="font-size:14px;margin-top:6px">${t.macros.protein.g} g eiwit · ${t.macros.carbs.g} g koolh. · ${t.macros.fat.g} g vet</div></div></div>
-        <div style="margin-top:12px">${stackBar([...t.meals.map((m) => [m.energy, MEAL_COLOR[m.meal]]), ...(t.goal && t.goal > t.energy ? [[t.goal - t.energy, 'rgba(255,255,255,0.08)']] : [])], 10)}</div>
-        ${dots(t.meals.map((m) => [m.name, MEAL_COLOR[m.meal], m.energy ? kc(m.energy) : '–']))}
+        ${cardHead('Beweging', 'Inzicht', '#inzicht')}
+        <div class="row" style="gap:16px;margin-top:10px">${bigRing(a.steps / a.goal, 'rgba(242,244,250,0.9)', `<div class="num" style="font-size:22px;line-height:1">${Math.round(a.steps / a.goal * 100)}%</div><div class="small muted" style="font-size:11px">van doel</div>`)}
+          <div class="grow"><div class="num" style="font-size:30px;line-height:1">${kc(a.steps)} <span class="muted" style="font-size:15px">/ ${kc(a.goal)} STAPPEN</span></div>
+            ${a.distance != null || a.floors != null ? `<div class="small muted" style="font-size:14px;margin-top:6px">${[a.distance != null ? nl(a.distance) + ' km gelopen' : '', a.floors != null ? kc(a.floors) + (a.floors === 1 ? ' verdieping' : ' verdiepingen') : ''].filter(Boolean).join(' · ')}</div>` : ''}
+            <div class="small ${left > 0 ? 'muted' : 'accent'}" style="margin-top:4px">${left > 0 ? `Nog ${kc(left)} stappen, ongeveer ${Math.max(1, Math.round(left / 105))} min wandelen` : 'Stappendoel gehaald'}</div></div></div>
+      </section>`;
+    // herstel
+    const herstel = a.sleep == null && a.rhr == null ? '' : `
+      <section class="card">
+        ${cardHead('Herstel', 'Inzicht', '#inzicht')}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
+          <div><div class="num" style="font-size:30px;color:${BLUE}">${hm(a.sleep)} <span class="muted" style="font-size:15px">UUR</span></div><div class="small muted">slaap${a.sleep_avg7 ? ' · gem. ' + hm(a.sleep_avg7) : ''}</div></div>
+          <div><div class="num" style="font-size:30px;color:${BLUE}">${a.rhr ?? '–'} <span class="muted" style="font-size:15px">BPM</span></div><div class="small muted">rusthartslag${a.rhr_delta30 != null ? ` · ${signed(a.rhr_delta30, 0)} in 30 d` : ''}</div></div>
+        </div>
       </section>`;
     // lichaam
     const w = d.body.weight, f = d.body.bodyfat;
@@ -258,7 +267,7 @@
       measured = `Gemeten ${dayIso === todayIso ? 'vandaag' : shortDate(dayIso)} ${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}`; }
     const lichaam = !w ? `
       <section class="card soft">${cardHead('Lichaam')}
-        <p class="small muted" style="margin:8px 0 0">Nog geen metingen. Koppel je sensoren of importeer je historie in Instellingen.</p></section>` : `
+        <p class="small muted" style="margin:8px 0 0">Nog geen metingen. Koppel de sensoren in Instellingen.</p></section>` : `
       <section class="card">
         ${cardHead('Lichaam', 'Inzicht', '#inzicht')}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
@@ -271,17 +280,17 @@
     const names = ['MA', 'DI', 'WO', 'DO', 'VR', 'ZA', 'ZO'];
     const cells = names.map((n, i) => {
       const today = i === d.week.today_index, future = i > d.week.today_index;
-      const tr = d.week.days[i], fd = d.week_food[i];
+      const tr = d.week.days[i], st = d.week_steps[i];
       const trCls = tr ? 'on' : future || today ? 'todo' : '';
-      const fdCls = fd || (future || today ? 'todo' : '');
+      const fdCls = st === true ? 'ok' : st === false ? 'low' : future || today ? 'todo' : '';
       return `<div class="wk${today ? ' today' : ''}"><span>${n}</span><i class="tr ${trCls}"></i><b class="fd ${fdCls}"></b></div>`;
     }).join('');
     const week = `
       <section class="card soft">${cardHead('Deze week')}
         <div class="wkgrid" role="img" aria-label="Deze week: ${d.week.count} keer getraind">${cells}</div>
-        <div class="wklegend"><span><i class="tr on"></i>getraind</span><span><b class="fd ok"></b>binnen dagdoel</span><span><b class="fd over"></b>boven dagdoel</span><span><b class="fd low"></b>onvolledig</span></div>
+        <div class="wklegend"><span><i class="tr on"></i>getraind</span><span><b class="fd ok"></b>stappendoel gehaald</span><span><b class="fd low"></b>niet gehaald</span></div>
       </section>`;
-    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${voeding}${lichaam}${week}`;
+    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${beweging}${lichaam}${herstel}${week}`;
     $('#start').onclick = startWorkout;
     const q = $('#quiet');
     if (q) q.onchange = async () => {
@@ -430,7 +439,7 @@
   }
   window.addEventListener('hashchange', closeSheet);
 
-  // ---------- hulpfuncties voeding ----------
+  // ---------- hulpfuncties ----------
   const shortDate = (iso) => { const t = parseDay(iso); return `${t.getDate()} ${MONTHS[t.getMonth()]}`; };
   function isoDay(t) { return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
 
@@ -446,27 +455,12 @@
     return sheet;
   }
 
-  // ---------- voeding per maaltijd ----------
-  const MEAL_COLOR = { ontbijt: '#FFB870', lunch: '#5CC8F2', diner: '#FF8FB1', snack: '#7EE0C3' };
-  const OVER = '#FFB870';
-  const MEAL_ORDER = ['ontbijt', 'lunch', 'diner', 'snack'];
-  const MEAL_NAME = { ontbijt: 'Ontbijt', lunch: 'Lunch', diner: 'Diner', snack: 'Snacks' };
-  const MACRO = [['protein', 'Eiwit', 'rgba(242,244,250,0.9)'], ['carbs', 'Koolh.', 'rgba(242,244,250,0.55)'], ['fat', 'Vet', 'rgba(242,244,250,0.28)']];
+  // ---------- kaarten ----------
+  const BLUE = '#5CC8F2';
   const kc = (v) => nl(v, 0);
-  function stackBar(parts, h = 12) {
-    const tot = parts.reduce((a, p) => a + p[0], 0);
-    if (!tot) return `<div style="height:${h}px;border-radius:${h / 2}px;background:rgba(255,255,255,0.08)"></div>`;
-    return `<div class="stack" style="height:${h}px;border-radius:${h / 2}px">${parts.filter((p) => p[0] > 0).map((p) => `<div style="flex:${p[0]};background:${p[1]}"></div>`).join('')}</div>`;
-  }
-  const dots = (items) => `<div class="dots">${items.map(([t, c, extra]) => `<span><i style="background:${c}"></i>${esc(t)}${extra ? ' ' + extra : ''}</span>`).join('')}</div>`;
-  function macroBlock(m) {
-    if (!m) return '';
-    return `${stackBar(MACRO.map(([k, , c]) => [m[k].pct, c]), 10)}
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px">${MACRO.map(([k, n, c]) => `
-        <div><div class="num" style="font-size:22px">${m[k].g} <span class="muted" style="font-size:13px">g</span></div>
-          <div class="small muted"><i class="sw" style="background:${c}"></i>${n} · ${m[k].pct}%</div></div>`).join('')}</div>`;
-  }
-  /** Ring met inhoud in het midden (reeks bij training, dagdoel bij voeding). */
+  /** Uren als u:mm (7,1 -> 7:06). */
+  const hm = (h) => { if (h == null) return '–'; const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+  /** Ring met inhoud in het midden (reeks bij training, stappendoel bij beweging). */
   function bigRing(pct, color, inner, size = 88) {
     const st = 9, r = (size - st) / 2, c = 2 * Math.PI * r;
     return `<div class="bigring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
@@ -479,172 +473,51 @@
   function cardHead(title, link, href) {
     return `<div class="between" style="min-height:28px"><h2 class="eyebrow" style="margin:0">${title}</h2>${link ? `<a class="link accent" href="${href}" style="padding-right:0">${link} ${ICON.chev}</a>` : ''}</div>`;
   }
-  function goalRing(energy, goal, size) {
-    if (!goal) return bigRing(1, 'rgba(242,244,250,0.9)', `<div class="num" style="font-size:20px;line-height:1">${kc(energy)}</div><div class="small muted" style="font-size:11px">kcal</div>`, size);
-    const pct = energy / goal;
-    return bigRing(pct, pct > 1.05 ? OVER : 'rgba(242,244,250,0.9)', `<div class="num" style="font-size:22px;line-height:1">${Math.round(pct * 100)}%</div><div class="small muted" style="font-size:11px">van doel</div>`, size);
-  }
 
-  let pmKind = 'dag', pmDate = null;
-  function pmShift(dir) {
-    const t = parseDay(pmDate);
-    if (pmKind === 'dag') t.setDate(t.getDate() + dir);
-    else if (pmKind === 'week') t.setDate(t.getDate() + 7 * dir);
-    else { t.setDate(1); t.setMonth(t.getMonth() + dir); }
-    pmDate = isoDay(t);
-    renderPerMeal();
+  // ---------- inzicht: beweging en herstel ----------
+  const noSensor = (title, what) => `<section class="card soft"><h2 class="eyebrow" style="margin:0">${title}</h2>
+    <p class="small muted" style="margin:8px 0 0">Nog geen ${what}. Zet de sensor aan in de Home Assistant-app en koppel hem in Instellingen.</p></section>`;
+  const perWeek = (s) => s.weekly ? ', gemiddeld per week' : '';
+  function stepsCard(s) {
+    if (!s.points.length) return noSensor('Stappen per dag', 'stappen');
+    const done = (v) => v >= s.goal;
+    const bars = s.points.map((p) => [p[0], p[1], done(p[1]) ? 'rgba(242,244,250,0.85)' : 'rgba(255,255,255,0.3)']);
+    const first = s.points[0][0], last = s.points[s.points.length - 1][0];
+    return `<section class="card">
+      <h2 class="eyebrow" style="margin:0">Stappen per dag${perWeek(s)}</h2>
+      <div class="num" style="font-size:30px;margin-top:6px">${kc(s.avg)} <span class="muted" style="font-size:15px">GEM. PER DAG</span></div>
+      <div class="small muted">${s.days ? `Doel ${kc(s.goal)} gehaald op ${s.goal_days} van ${s.days} ${s.days === 1 ? 'dag' : 'dagen'}` : `Doel ${kc(s.goal)} per dag`}</div>
+      <div style="margin-top:10px">${axisChart({ h: 170, ticks: 4, label: `Stappen per dag${perWeek(s)}, met stippellijn voor het stappendoel`,
+        left: { unit: 'stap', color: 'rgba(242,244,250,0.85)', zero: true, bars, lines: [{ pts: [[first, s.goal], [last, s.goal]], color: ACCENT, width: 1.5, dash: '5 4' }] } })}</div>
+      ${legend([['Stappendoel', ACCENT], ['Doel gehaald', 'rgba(242,244,250,0.85)', true], ['Niet gehaald', 'rgba(255,255,255,0.3)', true]])}
+    </section>`;
   }
-  const MONTHS_LONG = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
-  const DAYS_SHORT = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
-  function stackedChart(days, avg) {
-    const W = 340, H = 210, pl = 40, pr = 8, pt = 22, pb = 24, iw = W - pl - pr, ih = H - pt - pb;
-    const max = Math.max(1000, ...days.map((d) => d.meals.reduce((a, b) => a + b, 0)), avg || 0);
-    const tk = ticksFor(0, max, 4, true), top = tk[tk.length - 1];
-    const Y = (v) => pt + ih * (1 - v / top);
-    let s = `<svg class="axis-chart" width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Energie per dag in kcal, opgebouwd uit ontbijt, lunch, diner en snacks">`;
-    s += `<text x="${pl - 6}" y="11" text-anchor="end" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" letter-spacing="1" fill="#A3A9BC">KCAL</text>`;
-    tk.forEach((v, i) => { const y = Y(v); s += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,${i ? 0.07 : 0.14})"/><text x="${pl - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-family="Barlow, sans-serif" font-size="11" fill="#A3A9BC">${fmtTick(v)}</text>`; });
-    const n = days.length, slot = iw / n, bw = slot * (n > 10 ? 0.55 : 0.62);
-    const every = n > 10 ? 5 : 1;
-    days.forEach((d, i) => {
-      const x = pl + slot * i + (slot - bw) / 2;
-      let base = 0;
-      d.meals.forEach((v, j) => {
-        if (!v) return;
-        const y0 = Y(base), y1 = Y(base + v);
-        s += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1 - 1.2).toFixed(1)}" rx="2" fill="${MEAL_COLOR[MEAL_ORDER[j]]}" opacity="${d.logged && !d.complete ? 0.35 : 1}"/>`;
-        base += v;
-      });
-      const t = parseDay(d.day);
-      const lbl = n > 10 ? (t.getDate() === 1 || t.getDate() % every === 0 ? String(t.getDate()) : '') : DAYS_SHORT[t.getDay()];
-      if (lbl) s += `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-family="Barlow, sans-serif" font-size="11" fill="#A3A9BC">${lbl}</text>`;
-    });
-    if (avg) { const y = Y(avg); s += `<line x1="${pl}" y1="${y.toFixed(1)}" x2="${W - pr}" y2="${y.toFixed(1)}" stroke="#F2F4FA" stroke-dasharray="4 4" stroke-opacity="0.6"/><text x="${W - pr}" y="${(y - 5).toFixed(1)}" text-anchor="end" font-family="Barlow, sans-serif" font-size="11" fill="#F2F4FA">gem. ${kc(avg)}</text>`; }
-    return s + '</svg>';
+  function sleepCard(s) {
+    if (!s.points.length) return noSensor('Slaap per nacht', 'slaapgegevens');
+    return `<section class="card">
+      <h2 class="eyebrow" style="margin:0">Slaap per nacht${perWeek(s)}</h2>
+      <div class="num" style="font-size:30px;margin-top:6px;color:${BLUE}">${hm(s.avg)} <span class="muted" style="font-size:15px">GEM. UUR</span></div>
+      ${s.min ? `<div class="small muted">Kortste nacht: ${shortDate(s.min.day)}${s.min.day.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + s.min.day.slice(0, 4) : ''} · ${hm(s.min.value)}</div>` : ''}
+      <div style="margin-top:10px">${axisChart({ h: 160, ticks: 4, label: `Uren slaap per nacht${perWeek(s)}`,
+        left: { unit: 'uur', color: BLUE, zero: true, bars: s.points.map((p) => [p[0], p[1], BLUE]) } })}</div>
+    </section>`;
   }
-  function extrasBlock(x) {
-    if (!x) return '';
-    const it = [[x.fiber, 'g', 'vezels'], [x.sugar, 'g', 'suiker'], [x.satfat, 'g', 'verz. vet'], [nl(x.sodium / 1000, 1), 'g', 'natrium']];
-    if (x.water) it.push([nl(x.water / 1000, 1), 'l', 'water']);
-    return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${it.map(([v, u, n]) => `<div><div class="num" style="font-size:20px">${v} <span class="muted" style="font-size:12px">${u}</span></div><div class="small muted">${n}</div></div>`).join('')}</div>`;
-  }
-  function mealTable(rows) {
-    return `<div class="mt-head"><span></span><span>Maaltijd</span><span>kcal/dag</span><span>deel</span><span>eiwit</span></div>
-      ${rows.map((m) => `<div class="mt-row"><i style="background:${MEAL_COLOR[m.meal]}"></i><span>${esc(m.name)}</span><span class="num">${kc(m.energy)}</span><span class="muted">${m.share}%</span><span class="muted">${m.protein} g</span></div>`).join('')}`;
-  }
-
-  async function renderPerMeal() {
-    const today = isoDay(new Date());
-    if (!pmDate) pmDate = today;
-    const d = await api(`api/voeding/periode?soort=${pmKind}&datum=${pmDate}`);
-    const seg = `<div class="seg wide" role="group" aria-label="Periode">${['dag', 'week', 'maand'].map((k) => `<button data-k="${k}" class="${k === pmKind ? 'on' : ''}" aria-pressed="${k === pmKind}">${k}</button>`).join('')}</div>`;
-    let label, sub, atEnd;
-    if (pmKind === 'dag') {
-      const t = parseDay(d.day);
-      label = `${DAYS_SHORT[t.getDay()]} ${t.getDate()} ${MONTHS[t.getMonth()]}`;
-      const diff = Math.round((parseDay(today) - t) / 864e5);
-      sub = diff === 0 ? 'vandaag' : diff === 1 ? 'gisteren' : String(t.getFullYear());
-      atEnd = d.day >= today;
-    } else if (pmKind === 'week') {
-      label = `week ${d.weeknr}`; sub = `${shortDate(d.start)} – ${shortDate(d.end)}`; atEnd = d.end >= today;
-    } else {
-      const t = parseDay(d.start);
-      label = MONTHS_LONG[t.getMonth()]; sub = `${d.complete_days} van ${d.total_days} dagen volledig`; atEnd = d.end >= today;
-    }
-    const navRow = `<div class="between"><button class="icon-btn" id="pm-prev" aria-label="Vorige">${ICON.back}</button>
-      <div style="text-align:center"><div class="num" style="font-size:20px;letter-spacing:.06em;text-transform:uppercase">${label}</div><div class="small muted">${sub}</div></div>
-      <button class="icon-btn" id="pm-next" aria-label="Volgende"${atEnd ? ' disabled style="opacity:.3"' : ''}>${ICON.chev}</button></div>`;
-    let body;
-    if (pmKind === 'dag') {
-      const empty = !d.items;
-      body = empty ? `<section class="card soft"><p class="muted" style="margin:0 0 12px">Op deze dag is niets gelogd in Lifesum, of je export is nog niet geïmporteerd.</p><a class="btn sm glass" href="#instellingen">Export importeren</a></section>` : `
-        <section class="card">
-          <div class="row" style="gap:16px">${goalRing(d.energy, d.goal)}
-            <div><div class="num" style="font-size:36px;line-height:1">${kc(d.energy)} <span class="muted" style="font-size:15px">KCAL</span></div>
-              <div class="small" style="font-size:14px;margin-top:6px;${d.goal && d.energy > d.goal * 1.05 ? `color:${OVER}` : 'color:var(--muted)'}">${d.goal ? (d.energy > d.goal ? `${kc(d.energy - d.goal)} boven je doel (${kc(d.goal)})` : `nog ${kc(d.goal - d.energy)} tot je doel (${kc(d.goal)})`) : 'Stel een dagdoel in bij Instellingen'}</div></div></div>
-          ${d.complete ? '' : `<p class="small" style="color:${OVER};margin:10px 0 0">Onvolledig gelogd (onder 800 kcal): telt niet mee in gemiddelden.</p>`}
-          <div style="margin-top:14px">${stackBar(d.meals.map((m) => [m.energy, MEAL_COLOR[m.meal]]), 12)}
-            ${dots(d.meals.map((m) => [m.name, MEAL_COLOR[m.meal], m.share + '%']))}</div>
-        </section>
-        <section class="card" style="padding:4px 18px">${d.meals.map((m) => `
-          <button class="meal-line" data-meal="${m.meal}"${m.items ? '' : ' disabled'}>
-            <i style="background:${MEAL_COLOR[m.meal]}"></i>
-            <span class="grow" style="min-width:0"><span style="display:block;font-size:17px">${m.name}</span><span class="small muted">${m.items ? `${m.protein} g eiwit · ${m.carbs} g koolh. · ${m.fat} g vet · ${m.items} ${m.items === 1 ? 'product' : 'producten'}` : 'niets gelogd'}</span></span>
-            <span style="text-align:right"><span class="num" style="display:block;font-size:22px">${kc(m.energy)}</span><span class="small muted" style="font-size:12px">kcal · ${m.share}%</span></span>
-            <span class="muted">${m.items ? ICON.chev : ''}</span></button>`).join('')}</section>
-        <section class="card soft">${cardHead('Voedingsstoffen')}
-          <div style="margin-top:8px">${macroBlock(d.macros)}</div>
-          <div style="margin-top:14px">${extrasBlock(d.extras)}</div>
-          <p class="small muted" style="margin:10px 0 0">Opgeteld uit je producten in Lifesum; water is het dagtotaal.</p></section>`;
-    } else {
-      const inc = d.incomplete.length;
-      body = !d.avg ? `<section class="card soft"><p class="muted" style="margin:0">Geen volledig gelogde dagen in deze ${pmKind}.</p></section>` : `
-        <section class="card">
-          <div class="between" style="align-items:baseline"><h2 class="eyebrow" style="margin:0">Gemiddeld per dag</h2>
-            <span class="small muted">${pmKind === 'maand' ? 'vs. vorige maand' : `${d.complete_days} van ${d.total_days} dagen`}</span></div>
-          <div class="between" style="align-items:baseline;margin-top:4px"><div class="num" style="font-size:40px">${kc(d.avg)} <span class="muted" style="font-size:16px">KCAL</span></div>
-            ${pmKind === 'maand' && d.prev_avg ? `<span class="${d.avg <= d.prev_avg ? 'accent' : 'muted'}" style="font-size:14px">${signed(d.avg - d.prev_avg, 0)} kcal</span>` : ''}</div>
-          <div style="margin-top:8px">${stackedChart(d.days, d.avg)}</div>
-          ${dots(MEAL_ORDER.map((m) => [MEAL_NAME[m], MEAL_COLOR[m]]))}
-          <p class="small muted" style="margin:8px 0 0">${inc ? `${inc} ${inc === 1 ? 'dag' : 'dagen'} onder 800 kcal (lichter getekend) ${inc === 1 ? 'telt' : 'tellen'} niet mee.` : 'Alleen volledig gelogde dagen tellen mee.'}</p>
-        </section>
-        <section class="card"><h2 class="eyebrow" style="margin:0 0 10px">Per maaltijd, gemiddeld</h2>${mealTable(d.meals)}</section>
-        <section class="card soft"><h2 class="eyebrow" style="margin:0 0 8px">Voedingsstoffen per dag</h2>${macroBlock(d.macros)}
-          <div style="margin-top:14px">${extrasBlock(d.extras)}</div></section>`;
-    }
-    view.innerHTML = `${tabHeader('Uit Lifesum', 'Voeding')}${seg}${navRow}${body}`;
-    view.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { pmKind = b.dataset.k; renderPerMeal(); }; });
-    $('#pm-prev').onclick = () => pmShift(-1);
-    $('#pm-next').onclick = () => { if (!atEnd) pmShift(1); };
-    view.querySelectorAll('[data-meal]').forEach((b) => { b.onclick = () => mealSheet(d.day, b.dataset.meal); });
-  }
-
-  async function mealSheet(day, meal) {
-    const sheet = openSheet('<p class="muted">Laden…</p>');
-    const m = await api(`api/voeding/maaltijd?datum=${day}&maaltijd=${meal}`);
-    const t = parseDay(day);
-    $('#sheet-card', sheet).innerHTML = `
-      <div class="between" style="align-items:flex-start">
-        <div><div class="row" style="gap:8px"><i class="sw" style="background:${MEAL_COLOR[meal]};width:10px;height:10px"></i><span class="eyebrow">${DAYS[t.getDay()]} ${t.getDate()} ${MONTHS[t.getMonth()].toUpperCase()}</span></div>
-          <h2 id="sheet-title" class="h1" style="font-size:32px;margin-top:6px">${esc(m.name)}</h2></div>
-        <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>
-      <div class="between" style="align-items:baseline;margin-top:10px"><div class="num" style="font-size:34px">${kc(m.energy)} <span class="muted" style="font-size:15px">KCAL</span></div><span class="small muted">${m.share}% van de dag</span></div>
-      <div style="margin-top:10px">${macroBlock(m.macros)}</div>
-      <h3 class="eyebrow" style="margin:16px 0 2px">Producten</h3>
-      ${m.items.map((p) => `<div class="prod"><span><span style="display:block;font-size:16px">${esc(p.name)}</span><span class="small muted">${p.amount ? esc(p.amount) + ' · ' : ''}E ${p.protein} · K ${p.carbs} · V ${p.fat} g</span></span>
-        <span class="num" style="font-size:18px;white-space:nowrap">${kc(p.energy)} <span class="muted" style="font-size:12px">kcal</span></span></div>`).join('')}`;
-    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
-  }
-
-  // ---------- inzicht ----------
-  function energyCard(d, w) {
-    const e = d.energy, last = e[e.length - 1][1], first = e[0][1];
-    const since = e[0][0];
-    const wpts = w.ma.filter((p) => p[0] >= since);
-    return `
-      <section class="card">
-        <h2 class="eyebrow" style="margin:0">Eten en gewicht</h2>
-        <div class="small muted" style="margin-top:4px">Gemiddelde energie per dag, per week</div>
-        <div class="between" style="margin-top:12px;align-items:flex-start">
-          <div><div class="row small muted" style="gap:6px"><span style="width:10px;height:3px;border-radius:2px;background:${ACCENT}"></span>Gewicht</div>
-            <div class="num" style="font-size:28px">${nl(w.last)} <span class="muted" style="font-size:15px">KG</span></div></div>
-          <div style="text-align:right"><div class="row small muted" style="gap:6px;justify-content:flex-end"><span style="width:10px;height:8px;border-radius:2px;background:${VIOLET}"></span>Energie</div>
-            <div class="num" style="font-size:28px">${nl(last, 0)} <span class="muted" style="font-size:15px">KCAL/DAG</span></div>
-            <div class="small violet">${signed(last - first, 0)} kcal sinds ${shortDate(since)}</div></div>
-        </div>
-        <div style="margin-top:10px">${axisChart({ h: 180, ticks: 4, label: 'Gewicht (kg, linker as) en gemiddelde energie per dag per week (kcal, rechter as)',
-          left: { unit: 'kg', color: ACCENT, lines: wpts.length > 1 ? [{ pts: wpts }] : [] , zero: false },
-          right: { unit: 'kcal', color: VIOLET, bars: e, zero: true } })}</div>
-        ${legend([['Gewicht · linker as (kg)', ACCENT], ['Energie per dag · rechter as (kcal)', VIOLET, true]])}
-        <div class="small muted" style="margin-top:6px;font-size:12px">Gemiddelde van volledig gelogde dagen${d.energy_low ? `; ${d.energy_low} ${d.energy_low === 1 ? 'dag' : 'dagen'} onder 800 kcal niet meegeteld` : ''}. De laatste staaf is de lopende week, t/m vandaag.</div>
-      </section>`;
+  function rhrCard(s) {
+    if (!s.points.length) return noSensor('Rusthartslag', 'rusthartslag');
+    return `<section class="card">
+      <h2 class="eyebrow" style="margin:0">Rusthartslag${perWeek(s)}</h2>
+      <div class="num" style="font-size:30px;margin-top:6px;color:${BLUE}">${nl(s.last, 0)} <span class="muted" style="font-size:15px">BPM</span></div>
+      <div class="small muted">Lager is fitter${s.delta != null ? ` · ${signed(s.delta, 0)} in deze periode` : ''}</div>
+      <div style="margin-top:10px">${axisChart({ h: 150, ticks: 4, label: `Rusthartslag in slagen per minuut${perWeek(s)}`,
+        left: { unit: 'bpm', color: BLUE, lines: [{ pts: s.points, width: 2.5 }] } })}</div>
+    </section>`;
   }
 
   let insightPeriod = 'jaar', insightExercise = 'pushups';
   async function renderInsight() {
     const d = await api('api/inzicht?periode=' + insightPeriod);
     const w = d.weight, f = d.bodyfat;
-    const label = { maand: 'deze maand', jaar: 'dit jaar', alles: 'in totaal' }[d.period];
+    const label = { week: 'deze week', maand: 'deze maand', jaar: 'dit jaar', alles: 'in totaal' }[d.period];
     const cells = d.consistency.cells.map((c) => `<div style="border-radius:5px;background:${c === null ? 'transparent' : c ? ACCENT : 'rgba(255,255,255,0.08)'}"></div>`).join('');
     const ex = d.exercises;
     if (!ex.series[insightExercise]) insightExercise = Object.keys(ex.series)[0] || '';
@@ -655,9 +528,9 @@
     const exBars = sr.map((v, i) => [wk(i), v]).filter((p) => p[1] != null);
     view.innerHTML = `
       ${tabHeader('Lange termijn', 'Inzicht')}
-      <div class="seg wide" role="group" aria-label="Periode">${['maand', 'jaar', 'alles'].map((p) => `<button data-p="${p}" class="${p === d.period ? 'on' : ''}" aria-pressed="${p === d.period}">${p}</button>`).join('')}</div>
+      <div class="seg wide" role="group" aria-label="Periode">${['week', 'maand', 'jaar', 'alles'].map((p) => `<button data-p="${p}" class="${p === d.period ? 'on' : ''}" aria-pressed="${p === d.period}">${p}</button>`).join('')}</div>
       <section class="card">
-        ${w.last == null ? '<p class="muted" style="margin:0">Nog geen gewichtsmetingen. Importeer je historie in Instellingen.</p>' : `
+        ${w.last == null ? '<p class="muted" style="margin:0">Nog geen gewichtsmetingen. Koppel de sensor in Instellingen.</p>' : `
         <div class="between" style="align-items:flex-start">
           <div><div class="row small muted" style="gap:6px"><span style="width:10px;height:3px;border-radius:2px;background:${ACCENT}"></span>Gewicht</div>
             <div class="num" style="font-size:32px">${nl(w.last)} <span class="muted" style="font-size:16px">KG</span></div>
@@ -672,7 +545,7 @@
         ${legend([['Gewicht · linker as (kg)', ACCENT], ...(f.ma.length ? [['Vetpercentage · rechter as (%)', VIOLET]] : [])])}
         <div class="small muted" style="margin-top:6px;font-size:12px">Dikke lijnen: gemiddelde over ${d.window || 7} dagen; dunne lijn: losse metingen</div>`}
       </section>
-      ${d.energy && d.energy.length > 1 ? energyCard(d, w) : ''}
+      ${stepsCard(d.steps)}${sleepCard(d.sleep)}${rhrCard(d.rhr)}
       <section class="card soft">
         <div class="between"><div class="eyebrow">12 weken</div><div class="num" style="font-size:22px;white-space:nowrap">${nl(d.consistency.per_week)} <span class="muted" style="font-size:13px">DAGEN/WEEK</span></div></div>
         <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,18px);gap:4px;margin-top:12px" role="img" aria-label="Trainingsdagen in de laatste 12 weken">${cells}</div>
@@ -690,14 +563,15 @@
   }
 
   // ---------- instellingen ----------
-  let importPoll;
+  const SENSORS = [['weight', 'Gewicht', 'kg'], ['bodyfat', 'Vetpercentage', '%'], ['steps', 'Stappen', 'stappen'],
+    ['distance', 'Afstand', 'km'], ['floors', 'Verdiepingen', ''], ['sleep', 'Slaap', 'uur'], ['rhr', 'Rusthartslag', 'bpm']];
   async function renderSettings() {
     const d = await api('api/instellingen');
     const r = d.reminder;
     const devOptions = d.devices.length
       ? d.devices.map((x) => `<option value="${esc(x)}" ${x === r.device ? 'selected' : ''}>${esc(x.replace('mobile_app_', '').replace(/_/g, ' '))}</option>`).join('')
       : '<option value="">Geen apparaten gevonden</option>';
-    const ss = d.sensor_status, li = d.last_import;
+    const ss = d.sensor_status;
     const sensorField = (kind, label, unit) => {
       const opts = d.sensor_options[kind] || [];
       const cur = d.sensors[kind] || '';
@@ -706,7 +580,7 @@
         .concat(opts.map((o) => `<option value="${esc(o.entity_id)}" ${o.entity_id === cur ? 'selected' : ''}>${esc(o.name)}${o.unit ? ' (' + esc(o.unit) + ')' : ''}</option>`));
       if (cur && !opts.some((o) => o.entity_id === cur)) options.push(`<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
       return `<div class="field" style="border-top:1px solid var(--line-2);margin-top:10px"><label for="sens-${kind}"><span style="display:block">${label}</span>
-        <span class="small muted">${last ? nl(last.value) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
+        <span class="small muted">${last ? nl(last.value, ['steps', 'floors', 'rhr'].includes(kind) ? 0 : kind === 'distance' ? 2 : 1) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
         <select id="sens-${kind}" class="input" style="max-width:200px">${options.join('')}</select></div>
         <div class="small muted" style="font-size:12px;margin-top:-6px;word-break:break-all">${cur ? esc(cur) : ''}</div>`;
     };
@@ -726,11 +600,10 @@
           <select id="rest" class="input">${[20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${s === d.rest_s ? 'selected' : ''}>${s} s</option>`).join('')}</select></div>
       </section>
 
-      <div class="eyebrow" style="margin-top:10px">Voeding</div>
+      <div class="eyebrow" style="margin-top:10px">Beweging</div>
       <section class="card" style="padding:4px 18px">
-        <div class="field"><div><label for="kgoal" class="label">Dagdoel energie</label><div class="small muted">Gebruikt op Vandaag gegeten en per dag</div></div>
-          <span class="row" style="gap:6px"><input id="kgoal" class="input" inputmode="numeric" value="${d.kcal_goal ?? ''}" placeholder="2100" style="width:90px;text-align:right"><span class="small muted">kcal</span></span></div>
-        <p class="small muted" style="margin:0 0 12px;line-height:1.45">Ontbijt, lunch, diner en snacks komen rechtstreeks uit Lifesum, net als productnamen en hoeveelheden. Dagen onder 800 kcal tellen als onvolledig.</p>
+        <div class="field"><div><label for="sgoal" class="label">Stappendoel</label><div class="small muted">Per dag, op Vandaag en Inzicht</div></div>
+          <span class="row" style="gap:6px"><input id="sgoal" class="input" inputmode="numeric" value="${d.step_goal}" style="width:90px;text-align:right"><span class="small muted">stappen</span></span></div>
       </section>
 
       <div class="eyebrow" style="margin-top:10px">Herinnering</div>
@@ -746,20 +619,11 @@
       <section class="card" style="padding:4px 18px">
         <div style="padding:14px 0">
           <div style="font-size:16px">Sensoren uit de Companion-app</div>
-          <div class="small muted" style="margin-top:2px">Nieuwe metingen komen automatisch binnen via Home Assistant.</div>
-          ${sensorField('weight', 'Gewicht', 'kg')}
-          ${sensorField('bodyfat', 'Vetpercentage', '%')}
+          <div class="small muted" style="margin-top:2px">Zet in de Home Assistant-app de gezondheidssensoren aan die je wilt gebruiken. Nieuwe waarden komen dan automatisch binnen.</div>
+          ${SENSORS.map(([k, l, u]) => sensorField(k, l, u)).join('')}
           <div class="row small muted" style="gap:8px;margin-top:10px"><span style="width:8px;height:8px;border-radius:50%;background:${ss ? ACCENT : 'var(--muted)'}"></span>${ss ? `Bijgewerkt ${fmtAt(ss.at)}${ss.new ? ' · ' + ss.new + ' nieuw' : ''}` : 'Nog niet bijgewerkt'}</div>
           <button class="chip" id="sens-sync" style="margin-top:10px">Nu bijwerken</button>
         </div>
-        <div class="field" style="display:block;padding:14px 0">
-          <div style="font-size:16px">Historie importeren</div>
-          <div class="small muted" style="margin-top:2px" id="imp-info">${li ? `Laatste import ${fmtAt(li.at)} · ${li.new} nieuwe metingen${li.first_day ? ' sinds ' + parseDay(li.first_day).getFullYear() : ''}` : 'Gezondheid-app → profiel → Exporteer alle gezondheidsgegevens.'}</div>
-          <div id="imp-progress" hidden style="margin-top:10px"><div class="progress"><div style="width:0%"></div></div><div class="small muted" id="imp-text" style="margin-top:6px"></div></div>
-          <label class="btn glass sm" style="margin-top:10px;width:auto;display:inline-flex;padding:0 16px;text-transform:none;letter-spacing:0;font-family:var(--body);font-size:14px;font-weight:500">
-            ${ICON.upload} Export uploaden (.zip)<input type="file" id="imp-file" accept=".zip,application/zip" hidden></label>
-        </div>
-        ${li && li.survey ? surveyView(li.survey) : ''}
       </section>
 
       <div class="eyebrow" style="margin-top:10px">Metingen</div>
@@ -776,25 +640,17 @@
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
     $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
-    $('#kgoal').onchange = (e) => save({ kcal_goal: e.target.value.replace(/\D/g, '') });
-    const sc = $('#survey-copy');
-    if (sc) sc.onclick = async () => {
-      const text = JSON.stringify(d.last_import.survey, null, 1);
-      try { await navigator.clipboard.writeText(text); toast('Rapport gekopieerd'); }
-      catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Rapport gekopieerd'); }
-    };
+    $('#sgoal').onchange = async (e) => { await save({ step_goal: e.target.value.replace(/\D/g, '') }); renderSettings(); };
     $('#rem-on').onchange = (e) => save({ reminder: { enabled: e.target.checked, device: $('#rem-dev').value } });
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
     $('#rem-dev').onchange = (e) => save({ reminder: { device: e.target.value } });
     $('#test').onclick = async () => { try { await api('api/meldingen/test', { device: $('#rem-dev').value }); toast('Testmelding verstuurd'); } catch (e) { toast(e.message); } };
-    ['weight', 'bodyfat'].forEach((k) => {
+    SENSORS.forEach(([k]) => {
       $('#sens-' + k).onchange = async (e) => { await save({ sensors: { [k]: e.target.value } }); renderSettings(); };
     });
     $('#sens-sync').onclick = async () => {
       try { const r = await api('api/sensoren/bijwerken', {}); toast(r.new ? `${r.new} nieuwe metingen` : 'Alles is al bijgewerkt'); renderSettings(); } catch (e) { toast(e.message); }
     };
-    $('#imp-file').onchange = (e) => e.target.files[0] && upload(e.target.files[0]);
-    if (d.import && ['uploading', 'parsing'].includes(d.import.state)) pollImport();
     view.querySelectorAll('[data-mt]').forEach((btn) => {
       btn.onclick = () => {
         view.querySelectorAll('[data-mt]').forEach((x) => x.classList.toggle('on', x === btn));
@@ -826,70 +682,6 @@
         catch (e) { toast(e.message); }
       };
     });
-  }
-
-  function showProgress(frac, text) {
-    const box = $('#imp-progress');
-    if (!box) return;
-    box.hidden = false;
-    $('div > div', box).style.width = Math.round(frac * 100) + '%';
-    $('#imp-text').textContent = text;
-  }
-
-  function upload(file) {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', 'api/import');
-    xhr.setRequestHeader('Content-Type', 'application/zip');
-    xhr.upload.onprogress = (e) => e.lengthComputable && showProgress(e.loaded / e.total * 0.5, `Uploaden… ${Math.round(e.loaded / 1048576)} van ${Math.round(e.total / 1048576)} MB`);
-    xhr.onload = () => { if (xhr.status >= 400) { toast(JSON.parse(xhr.responseText || '{}').fout || 'Upload mislukt'); return; } pollImport(); };
-    xhr.onerror = () => toast('Upload mislukt');
-    showProgress(0, 'Uploaden…');
-    xhr.send(file);
-  }
-
-  // Wat schrijven voedingsapps naar Gezondheid? (tijdelijk, om Voeding per maaltijd op te bouwen)
-  const NUTR_NL = { EnergyConsumed: 'Energie', Protein: 'Eiwit', Carbohydrates: 'Koolhydraten', FatTotal: 'Vet', Fiber: 'Vezels', Sugar: 'Suiker',
-    FatSaturated: 'Verzadigd vet', FatMonounsaturated: 'Enkelv. onverz. vet', FatPolyunsaturated: 'Meerv. onverz. vet', Sodium: 'Natrium', Potassium: 'Kalium',
-    Cholesterol: 'Cholesterol', Water: 'Water', Calcium: 'Calcium', Iron: 'IJzer', Caffeine: 'Cafeïne' };
-  function surveyView(sv) {
-    const rows = Object.entries(sv.nutrients || {}).map(([t, bySrc]) => Object.entries(bySrc).map(([src, d]) =>
-      `<div class="item"><span class="grow">${esc(NUTR_NL[t] || t)}<span class="small muted" style="display:block">${esc(src)} · ${esc(d.unit)} · ${esc((d.first || '').slice(0, 10))} t/m ${esc((d.last || '').slice(0, 10))}</span></span><span class="val">${d.n.toLocaleString('nl-NL')}</span></div>`).join('')).join('');
-    const meta = Object.entries(sv.record_metadata || {});
-    const fg = sv.food_groups || {};
-    const times = Object.entries(sv.energy_times_90d || {});
-    return `
-      <div class="field" style="display:block;padding:14px 0">
-        <div style="font-size:16px">Voeding in je export</div>
-        <div class="small muted" style="margin-top:2px">Wat apps zoals Lifesum naar Gezondheid schrijven. Hiermee bepalen we wat Voeding per maaltijd kan tonen.</div>
-        <div class="list" style="margin-top:8px">${rows || '<p class="small muted">Geen voedingsgegevens gevonden.</p>'}</div>
-        <div class="small" style="margin-top:10px;line-height:1.5">
-          <div><strong>Productnamen:</strong> ${fg.n ? `ja, ${fg.n.toLocaleString('nl-NL')} producten (${esc(Object.keys(fg.sources).join(', '))})${fg.meta && fg.meta.HKFoodType ? ', bijv. ' + esc(fg.meta.HKFoodType.samples.slice(0, 3).join(', ')) : ''}` : 'nee'}</div>
-          <div><strong>Extra gegevens:</strong> ${meta.length ? meta.map(([k, m]) => `${esc(k)} (${m.n}×${m.samples.length ? ': ' + esc(m.samples.slice(0, 3).join(', ')) : ''})`).join('; ') : 'geen'}</div>
-          ${times.map(([src, t]) => `<div><strong>Tijdstippen ${esc(src)}:</strong> gem. ${nl(t.avg_times_per_day)} per dag (laatste 90 dagen)</div>`).join('')}
-        </div>
-        <button class="chip" id="survey-copy" style="margin-top:10px">Kopieer rapport</button>
-      </div>`;
-  }
-
-  function pollImport() {
-    clearInterval(importPoll);
-    importPoll = setInterval(async () => {
-      let s;
-      try { s = await api('api/import/status'); } catch { return; }
-      if (!$('#imp-progress')) { clearInterval(importPoll); return; }
-      if (s.state === 'parsing') {
-        const n = Object.values(s.counts || {}).reduce((a, b) => a + b, 0);
-        showProgress(0.5 + 0.5 * (s.read / s.total), `Inlezen… ${n.toLocaleString('nl-NL')} metingen gevonden`);
-      } else if (s.state === 'done') {
-        clearInterval(importPoll);
-        showProgress(1, `Klaar: ${s.new.toLocaleString('nl-NL')} nieuwe metingen`);
-        toast('Import klaar');
-        setTimeout(renderSettings, 1500);
-      } else if (s.state === 'error') {
-        clearInterval(importPoll);
-        showProgress(0, 'Fout: ' + s.error);
-      }
-    }, 1000);
   }
 
   // ---------- training-flow ----------

@@ -24,8 +24,9 @@ fit/
     storage.py     SQLite in /data/fit.db
     program.py     58 oefeningen, dagtypes en niveaus 1–6
     training.py    trainingen, streak, niveauvoorstel
-    health.py      Apple Gezondheid: import van de export
-    hasensors.py   gewicht en vet uit de Companion-app-sensoren
+    health.py      hulpfuncties voor metingen
+    hasensors.py   Gezondheid-sensoren uit de Companion-app
+    activity.py    stappen, slaap en rusthartslag per dag
     insight.py     reeksen voor de grafieken
     notify.py      pushmeldingen en dagelijkse herinnering
     demo.py        demomodus (aparte demo.db)

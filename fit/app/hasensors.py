@@ -1,4 +1,7 @@
-"""Gewicht en vetpercentage uit de Apple Gezondheid-sensoren van de Home Assistant Companion-app.
+"""Apple Gezondheid-sensoren uit de Home Assistant Companion-app.
+
+Gewicht en vetpercentage zijn losse metingen (tabel measurements). Stappen, afstand, verdiepingen,
+slaap en rusthartslag zijn één waarde per dag (tabel daily).
 
 De Companion-app zet elke nieuwe meting als sensortoestand in Home Assistant. Fit leest die
 sensoren elke paar minuten uit en bewaart elke nieuwe meting. Bij het kiezen van een sensor (en bij
@@ -11,7 +14,14 @@ import time
 import health
 import notify
 
-KINDS = ("weight", "bodyfat")
+POINT_KINDS = ("weight", "bodyfat")
+DAILY_KINDS = ("steps", "distance", "floors", "sleep", "rhr")
+KINDS = POINT_KINDS + DAILY_KINDS
+CUMULATIVE = ("steps", "distance", "floors")   # tellen op tijdens de dag: hoogste waarde van de dag telt
+UPSERT_MAX = ("INSERT INTO daily(type, day, value, at) VALUES(?, ?, ?, ?) ON CONFLICT(type, day) DO UPDATE SET "
+              "value = MAX(daily.value, excluded.value), at = excluded.at WHERE excluded.value > daily.value")
+UPSERT_LAST = ("INSERT INTO daily(type, day, value, at) VALUES(?, ?, ?, ?) ON CONFLICT(type, day) DO UPDATE SET "
+               "value = excluded.value, at = excluded.at WHERE excluded.at > daily.at AND excluded.value != daily.value")
 OUTLIER = 0.25
 INSERT_STATUS = ("INSERT OR IGNORE INTO measurements(type, ts, day, value, source, status, added) "
                  "VALUES(?, ?, ?, ?, ?, ?, ?)")
@@ -29,8 +39,22 @@ def _num(v):
 WORDS = {
     "weight": ("body_mass", "weight", "gewicht", "lichaamsgewicht"),
     "bodyfat": ("body_fat", "bodyfat", "lichaamsvet", "vetpercentage"),
+    "steps": ("steps", "stappen", "step_count"),
+    "distance": ("distance", "afstand", "walking_running"),
+    "floors": ("floors", "flights", "verdiepingen", "trappen"),
+    "sleep": ("sleep", "slaap"),
+    "rhr": ("resting_heart", "resting heart", "rusthartslag"),
 }
-UNITS = {"weight": ("kg", "kilogram", "kilograms", "lb", "lbs"), "bodyfat": ("%", "percent")}
+NOT_WORDS = {
+    "weight": ("lean", "vetvrij"),
+    "distance": ("cycling", "swimming", "wheelchair", "fiets", "zwem", "snow", "downhill"),
+    "sleep": ("deep", "rem", "core", "awake", "diep", "wakker", "in_bed", "inbed", "kern"),
+    "steps": ("cadence", "pace", "tempo"),
+    "floors": ("descended", "afgedaald"),
+}
+UNITS = {"weight": ("kg", "kilogram", "kilograms", "lb", "lbs"), "bodyfat": ("%", "percent"),
+         "steps": ("steps", "stappen", "count"), "distance": ("km", "m", "mi"), "floors": ("floors", "verdiepingen"),
+         "sleep": ("h", "hr", "hours", "uur", "min"), "rhr": ("bpm", "count/min", "slagen/min")}
 
 
 def _score(kind, eid, name, unit, device_class):
@@ -38,6 +62,8 @@ def _score(kind, eid, name, unit, device_class):
     score = 0
     if any(w in text for w in WORDS[kind]):
         score += 10
+    if any(w in text for w in NOT_WORDS.get(kind, ())):
+        score -= 8
     if unit.lower() in UNITS[kind]:
         score += 3
     if kind == "weight" and device_class == "weight":
@@ -85,14 +111,16 @@ class SensorSync(threading.Thread):
 
     def config(self, cands=None):
         """Gekozen sensoren. Zolang je niets zelf gekozen hebt, vult Fit lege plekken automatisch in."""
-        cfg = dict(self.store.get("sensors") or {})
-        for k in KINDS:
-            cfg.setdefault(k, "")
-        if not self.store.get("sensors_manual") and not all(cfg.values()):
+        stored = dict(self.store.get("sensors") or {})
+        cfg = {k: stored.get(k, "") for k in KINDS}
+        manual = self.store.get("sensors_manual")
+        # zelf gekozen? dan alleen nog soorten invullen die je nooit gezien hebt (nieuw sinds 0.9.0)
+        open_kinds = [k for k in KINDS if not cfg[k] and (not manual or k not in stored)]
+        if open_kinds:
             g = guess(cands if cands is not None else candidates())
             changed = False
-            for k in KINDS:
-                if not cfg[k] and g[k]:
+            for k in open_kinds:
+                if g[k]:
                     cfg[k], changed = g[k], True
             if changed:
                 self.store.set("sensors", cfg)
@@ -124,6 +152,18 @@ class SensorSync(threading.Thread):
             out.append(r + (self._status(kind, r[3]), dt.datetime.now().replace(microsecond=0).isoformat()))
         return self.store.executemany(INSERT_STATUS, out) if out else 0
 
+    def _store_daily(self, kind, unit, rows):
+        out = []
+        for value, changed in rows:
+            v = _num(value)
+            if v is None or not changed or v < 0 or (v == 0 and kind in ("sleep", "rhr")):
+                continue
+            when = health.parse_date(changed)
+            out.append((kind, when.astimezone().date().isoformat(), health.normalize(kind, v, unit),
+                        when.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()))
+        out.sort(key=lambda r: r[3])
+        return self.store.executemany(UPSERT_MAX if kind in CUMULATIVE else UPSERT_LAST, out) if out else 0
+
     def _status(self, kind, value):
         """'afwijkend' als de waarde meer dan 25% afwijkt van het midden van de laatste 30 dagen."""
         since = (dt.date.today() - dt.timedelta(days=30)).isoformat()
@@ -149,7 +189,7 @@ class SensorSync(threading.Thread):
                 if backfill:
                     start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=BACKFILL_DAYS)).isoformat()
                     rows += [(h.get("state"), h.get("last_changed")) for h in notify.history(eid, start)]
-                new += self._store(kind, unit, rows)
+                new += self._store(kind, unit, rows) if kind in POINT_KINDS else self._store_daily(kind, unit, rows)
                 v = _num(st.get("state"))
                 if v is not None:
                     last[kind] = {"value": round(health.normalize(kind, v, unit), 1), "at": st.get("last_changed")}

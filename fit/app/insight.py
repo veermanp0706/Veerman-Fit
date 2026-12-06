@@ -3,9 +3,9 @@ import datetime as dt
 
 import program
 
-PERIODS = {"maand": 30, "jaar": 365, "alles": None}
+PERIODS = {"week": 7, "maand": 30, "jaar": 365, "alles": None}
 ALL_SINCE = dt.date(2024, 1, 1)            # "alles" begint op 1 januari 2024
-WINDOW = {"maand": 7, "jaar": 14, "alles": 28}  # dagen voor het voortschrijdend gemiddelde
+WINDOW = {"week": 3, "maand": 7, "jaar": 14, "alles": 28}  # dagen voor het voortschrijdend gemiddelde
 
 
 def _daily(store, kind, since=None):

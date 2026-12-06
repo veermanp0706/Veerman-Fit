@@ -9,22 +9,19 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import activity
 import hasensors
-import health
 import insight
-import meals
-import food
 import notify
 import program
 from storage import Store
 from training import Training
 
-VERSION = "0.7.0"
+VERSION = "0.9.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 MAX_JSON = 5 * 1024 * 1024
-MAX_UPLOAD = 4 * 1024 * 1024 * 1024
 
 
 def load_options():
@@ -43,8 +40,6 @@ class App:
         db = "demo.db" if self.demo else "fit.db"
         self.store = Store(os.path.join(DATA, db))
         self.training = Training(self.store)
-        self.meals = meals.Meals(self.store)
-        self.importer = health.Importer(self.store, DATA)
         self.sensors = hasensors.SensorSync(self.store)
         if self.demo:
             import demo
@@ -76,8 +71,8 @@ class App:
             "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
             "weight": weight, "bodyfat": fat,
             "body": self._body(),
-            "food_today": food.day_view(self.store, dt.date.today(), self.kcal_goal()) if food.has_data(self.store) else None,
-            "week_food": food.week_status(self.store, monday, monday + dt.timedelta(days=6), self.kcal_goal()),
+            "activity": activity.today(self.store),
+            "week_steps": activity.week(self.store, monday),
             "suggestion": t.suggestion(),
         }
 
@@ -119,7 +114,8 @@ class App:
             "window": window,
             "weight": insight.series(self.store, "weight", days, since, window),
             "bodyfat": insight.series(self.store, "bodyfat", days, since, window),
-            **self._energy(since or (dt.date.today() - dt.timedelta(days=days - 1) if days else None)),
+            **{k: activity.series(self.store, k, since or (dt.date.today() - dt.timedelta(days=days - 1) if days else None))
+               for k in ("steps", "sleep", "rhr")},
             "consistency": insight.consistency(self.training),
             "exercises": insight.exercise_progress(self.store),
         }
@@ -130,15 +126,13 @@ class App:
             "level": self.training.level(),
             "rest_s": self.training.rest(),
             "quiet_before": self.training.quiet_before(),
-            "kcal_goal": self.kcal_goal(),
+            "step_goal": activity.step_goal(self.store),
             "minutes": self.training.today_plan()["minutes"],
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
             "sensors": self.sensors.config(cands),
             "sensor_options": cands,
             "sensor_status": self.store.get("sensor_status"),
-            "last_import": self.store.get("last_import"),
-            "import": self.importer.status,
             "ha_error": notify.check(),
             "version": VERSION,
             "demo": self.demo,
@@ -146,64 +140,9 @@ class App:
 
     def api_measurements(self, q):
         kind = q.get("type", ["bodyfat"])[0]
-        if kind not in ("weight", "bodyfat", "energy", "protein", "carbs", "fat"):
+        if kind not in ("weight", "bodyfat"):
             raise ValueError("onbekend type")
         return insight.raw_measurements(self.store, kind, int(q.get("dagen", ["14"])[0]))
-
-    def kcal_goal(self):
-        g = self.store.get("kcal_goal")
-        return int(g) if g else None
-
-    def api_food(self, q):
-        wk = self.meals.week(q.get("week", [None])[0])
-        today = next((d for d in wk["days"] if d["today"]), None)
-        out = {"meals": self.meals.all(), "week": wk, "tonight": today["meal"] if today else None,
-               "last_import": self.store.get("last_import"), "has_items": food.has_data(self.store)}
-        if out["has_items"]:
-            out["today"] = food.day_view(self.store, dt.date.today(), self.kcal_goal())
-            out["nutrition"] = food.nutrition_7d(self.store)
-        else:
-            out["nutrition"] = meals.nutrition(self.store)
-        return out
-
-    def _energy(self, since):
-        if food.has_data(self.store):
-            series, low = food.energy_weekly(self.store, since)
-            return {"energy": series, "energy_low": low}
-        return {"energy": meals.energy_weekly(self.store, since), "energy_low": 0}
-
-    def api_food_period(self, q):
-        kind = q.get("soort", ["dag"])[0]
-        ref = q.get("datum", [dt.date.today().isoformat()])[0]
-        if kind == "dag":
-            return food.day_view(self.store, ref, self.kcal_goal())
-        if kind not in ("week", "maand"):
-            raise ValueError("onbekende periode")
-        return food.period_view(self.store, kind, ref)
-
-    def api_food_meal(self, q):
-        return food.meal_items(self.store, q["datum"][0], q["maaltijd"][0])
-
-    def api_shopping(self, q):
-        return self.meals.shopping(q.get("week", [None])[0])
-
-    def post_menu(self, body):
-        return self.meals.set_day(body)
-
-    def post_menu_fill(self, body):
-        return self.meals.fill(body)
-
-    def post_shopping_check(self, body):
-        return self.meals.check(body)
-
-    def post_meal_save(self, body):
-        return self.meals.save(body)
-
-    def post_meal_delete(self, body):
-        return self.meals.delete(body)
-
-    def api_import_status(self, q):
-        return self.importer.status
 
     # --- POST --------------------------------------------------------------
     def post_session_start(self, body):
@@ -245,11 +184,11 @@ class App:
             self.training.set_level(body["level"])
         if "rest_s" in body:
             self.store.set("rest_s", max(10, min(180, int(body["rest_s"]))))
-        if "kcal_goal" in body:
-            g = str(body["kcal_goal"] or "").strip()
-            if g and not (g.isdigit() and 800 <= int(g) <= 6000):
-                raise ValueError("dagdoel tussen 800 en 6000 kcal")
-            self.store.set("kcal_goal", int(g) if g else None)
+        if "step_goal" in body:
+            g = str(body["step_goal"] or "").strip()
+            if not (g.isdigit() and 1000 <= int(g) <= 50000):
+                raise ValueError("stappendoel tussen 1.000 en 50.000")
+            self.store.set("step_goal", int(g))
         if "quiet_before" in body:
             qb = str(body["quiet_before"] or "")
             if qb and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", qb):
@@ -292,11 +231,8 @@ GET_ROUTES = {
     "/api/training": "api_training",
     "/api/inzicht": "api_insight",
     "/api/instellingen": "api_settings",
-    "/api/import/status": "api_import_status",
     "/api/metingen": "api_measurements",
     "/api/training/alternatieven": "api_alternatives",
-    "/api/voeding/periode": "api_food_period",
-    "/api/voeding/maaltijd": "api_food_meal",
 }
 POST_ROUTES = {
     "/api/training/start": "post_session_start",
@@ -385,8 +321,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path, q = self.path_only()
         try:
-            if path == "/api/import":
-                return self.health_import()
             raw = self.read_body()
             if path not in POST_ROUTES:
                 return self.error(404, "niet gevonden")
@@ -397,19 +331,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             return self.error(500, str(e))
-
-    def health_import(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        if not length:
-            return self.error(400, "geen bestand ontvangen")
-        if length > MAX_UPLOAD:
-            return self.error(413, "bestand te groot")
-        try:
-            APP.importer.receive(self.rfile, length)
-        except RuntimeError as e:
-            self.close_connection = True
-            return self.error(409, str(e))
-        return self.send_json(APP.importer.status)
 
 
 class QuietServer(ThreadingHTTPServer):
