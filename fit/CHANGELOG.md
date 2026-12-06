@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 – 6 december 2026
+- **Rustiger en consistenter**: elk tabblad heeft één taak en dezelfde opbouw (kop met tandwiel rechtsboven, kaarten met een kop in kapitalen, één groot getal en een toelichting).
+  - **Vandaag** is een samenvatting met vier kaarten: *Training* (reeks, training van vandaag, stil-schakelaar, start), *Voeding* (kcal tegen je dagdoel, voedingsstoffen, verdeling per maaltijd), *Lichaam* (laatste gewicht en vet, verschil met een week eerder) en *Deze week* (per dag getraind en binnen/boven dagdoel).
+  - **Voeding** opent direct op Dag, Week en Maand uit Lifesum, met een ring voor je dagdoel (amber als je erboven zit).
+  - **Training** en **Inzicht** krijgen dezelfde kop; Inzicht zet de periodekeuze over de volle breedte, net als Voeding.
+- **Verwijderd:** weekmenu, eigen maaltijden en boodschappen, en de kaart *Vanavond*. Eerder ingevoerde maaltijden blijven in de database, maar worden niet meer getoond.
+- **Maaltijdkleuren:** ontbijt amber, lunch blauw, diner roze, snacks mint. Limoen blijft voor training en voortgang, violet voor vetpercentage.
+- Instellingen is vanaf elk tabblad bereikbaar via het tandwiel rechtsboven.
+
 ## 0.6.0 – 5 december 2026
 - **Voeding per maaltijd** (nieuw scherm, via *Vandaag gegeten* op Voeding): kies **Dag**, **Week** of **Maand** en blader terug in de tijd.
   - **Dag:** totaal kcal (met je dagdoel), verdeling over ontbijt, lunch, diner en snacks, eiwit/koolhydraten/vet in grammen en als aandeel, per maaltijd een rij, en vezels, suiker, verzadigd vet, natrium en water.

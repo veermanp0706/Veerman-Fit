@@ -19,7 +19,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -61,6 +61,7 @@ class App:
     # --- GET ---------------------------------------------------------------
     def api_today(self, q):
         t = self.training
+        monday = dt.date.today() - dt.timedelta(days=dt.date.today().weekday())
         streak, longest = t.streaks()
         weight = insight.series(self.store, "weight", 30)
         fat = insight.series(self.store, "bodyfat", 30)
@@ -74,7 +75,26 @@ class App:
             "quiet": t.quiet_today(), "quiet_before": t.quiet_before(),
             "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
             "weight": weight, "bodyfat": fat,
+            "body": self._body(),
+            "food_today": food.day_view(self.store, dt.date.today(), self.kcal_goal()) if food.has_data(self.store) else None,
+            "week_food": food.week_status(self.store, monday, monday + dt.timedelta(days=6), self.kcal_goal()),
+            "suggestion": t.suggestion(),
         }
+
+    def _body(self):
+        """Laatste gewicht en vet met het verschil t.o.v. een week eerder."""
+        out = {}
+        for kind in ("weight", "bodyfat"):
+            last = insight.latest(self.store, kind)
+            if not last:
+                out[kind] = None
+                continue
+            ref_day = (dt.date.fromisoformat(last["day"]) - dt.timedelta(days=7)).isoformat()
+            prev = self.store.one("SELECT AVG(value) AS v FROM measurements WHERE type = ? AND status = 'ok' AND day BETWEEN ? AND ?",
+                                  (kind, (dt.date.fromisoformat(ref_day) - dt.timedelta(days=2)).isoformat(), ref_day))
+            out[kind] = {"value": round(last["value"], 1), "ts": last["ts"],
+                         "delta7": round(last["value"] - prev["v"], 1) if prev and prev["v"] is not None else None}
+        return out
 
     def api_training(self, q):
         t = self.training
@@ -274,19 +294,12 @@ GET_ROUTES = {
     "/api/instellingen": "api_settings",
     "/api/import/status": "api_import_status",
     "/api/metingen": "api_measurements",
-    "/api/voeding": "api_food",
     "/api/training/alternatieven": "api_alternatives",
-    "/api/boodschappen": "api_shopping",
     "/api/voeding/periode": "api_food_period",
     "/api/voeding/maaltijd": "api_food_meal",
 }
 POST_ROUTES = {
     "/api/training/start": "post_session_start",
-    "/api/maaltijd": "post_meal_save",
-    "/api/maaltijd/verwijder": "post_meal_delete",
-    "/api/menu": "post_menu",
-    "/api/menu/invullen": "post_menu_fill",
-    "/api/boodschappen/vink": "post_shopping_check",
     "/api/training/set": "post_session_set",
     "/api/training/klaar": "post_session_finish",
     "/api/training/wissel": "post_swap",

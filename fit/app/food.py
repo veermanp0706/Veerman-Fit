@@ -166,3 +166,22 @@ def energy_weekly(store, since=None):
         d = _d(r["day"])
         buckets.setdefault((d - dt.timedelta(days=d.weekday())).isoformat(), []).append(r["v"])
     return [[k, round(sum(v) / len(v))] for k, v in sorted(buckets.items())], low
+
+
+def week_status(store, start, end, goal=None):
+    """Per dag: 'ok' (volledig, binnen doel), 'over' (boven doel), 'low' (onvolledig) of None (niets gelogd)."""
+    days = _days(store, _d(start), _d(end))
+    out, d = [], _d(start)
+    while d <= _d(end):
+        x = days.get(d.isoformat())
+        if not x or not x["items"]:
+            st = None
+        elif not _complete(x):
+            st = "low"
+        elif goal and x["energy"] > goal * 1.05:
+            st = "over"
+        else:
+            st = "ok"
+        out.append(st)
+        d += dt.timedelta(days=1)
+    return out
