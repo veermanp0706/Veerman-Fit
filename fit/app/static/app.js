@@ -216,18 +216,27 @@
     const date = parseDay(d.date);
     const p = d.plan;
     const ci = cycleIndex(d.cycle, p.day);
-    // training
+    // training: de ring loopt vol naar de volgende mijlpaal van je reeks
+    const goal = [7, 14, 30, 60, 100].find((m) => m > d.streak) || (Math.floor(d.streak / 100) + 1) * 100;
+    const goalName = { 7: 'een week', 14: 'twee weken' }[goal] || `${goal} dagen`;
+    const left = goal - d.streak;
+    const record = d.streak > 0 && d.streak >= d.longest ? 'je record' : `record ${d.longest} ${d.longest === 1 ? 'dag' : 'dagen'}`;
+    const streakLine = d.streak === 0 ? 'Train vandaag om een nieuwe reeks te beginnen'
+      : `Nog <span class="accent" style="font-weight:600">${left} ${left === 1 ? 'dag' : 'dagen'}</span> tot ${goalName} op rij · ${record}`;
+    const next = ci >= 0 ? [1, 2].map((k) => d.cycle[(ci + k) % d.cycle.length].name).filter((n, i, a) => n !== p.day_name && a.indexOf(n) === i) : [];
     const training = `
       <section class="card">
         ${cardHead('Training', 'Bekijk', '#training')}
         <div class="row" style="gap:16px;margin-top:10px">
-          ${bigRing(d.week.count / 7, ACCENT, `<div class="num" style="font-size:26px;line-height:1">${d.streak}</div><div class="small muted" style="font-size:11px">${d.streak === 1 ? 'dag' : 'dagen'}</div>`)}
+          ${bigRing(d.streak / goal, ACCENT, `<div class="num" style="font-size:30px;line-height:1">${d.streak}</div><div class="small muted" style="font-size:11px">op rij</div>`)}
           <div class="grow">
-            <div class="num" style="font-size:26px;line-height:1.05;text-transform:uppercase">${esc(p.day_name)}</div>
-            <div class="small muted" style="font-size:14px;margin-top:4px">${ci >= 0 ? `Dag ${ci + 1} van ${d.cycle.length} · ` : ''}${p.minutes} min · niveau ${p.level}</div>
-            <div class="small muted" style="margin-top:2px">${d.streak} ${d.streak === 1 ? 'dag' : 'dagen'} op rij · ${d.week.count} van 7 deze week</div>
+            <div class="small muted" style="font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Vandaag</div>
+            <div class="num" style="font-size:26px;line-height:1.05;text-transform:uppercase;margin-top:2px">${esc(p.day_name)}</div>
+            <div class="small muted" style="font-size:14px;margin-top:4px">${p.minutes} min · niveau ${p.level}</div>
+            ${next.length ? `<div class="small muted" style="margin-top:4px">Daarna: ${esc(next[0])}${next[1] ? ', dan ' + esc(next[1]) : ''}</div>` : ''}
           </div>
         </div>
+        <div class="small muted" style="margin-top:12px">${streakLine}</div>
         ${d.trained_today ? '' : `<label class="quiet compact${d.quiet ? ' on' : ''}"><span class="violet">${ICON.moon}</span>
           <span class="grow small"><strong style="font-weight:600;color:var(--ink)">Stil</strong>${d.quiet_before ? ` · automatisch vóór ${esc(d.quiet_before)}` : ' · geen springoefeningen'}</span>
           <span class="switch"><input type="checkbox" id="quiet"${d.quiet ? ' checked' : ''} aria-label="Stille training"><span></span></span></label>`}

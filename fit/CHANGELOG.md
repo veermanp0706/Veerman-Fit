@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 – 7 december 2026
+- **Trainingskaart duidelijker:** in plaats van "Dag 1 van 3" staat er *Vandaag* met de naam van de training, en daaronder welke trainingen erna komen.
+- **De ring toont je reeks** (dagen op rij) en loopt vol naar de volgende mijlpaal: 7, 14, 30, 60 en 100 dagen. Onder de kaart staat hoeveel dagen het nog is, en je record. "0 van 7 deze week" is vervallen.
+
 ## 1.0.0 – 7 december 2026
 - **Terug naar de kern: training.** De app heeft nog twee tabbladen: Vandaag en Training.
 - **Vandaag:** de trainingskaart en één kaart *Gewicht* met je laatste gewicht en vetpercentage, het verschil sinds je eerste meting en een grafiek van de laatste 3 maanden (gewicht op de linker as, vet op de rechter as).
