@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 – 7 december 2026
+- **Gewicht met periode:** kies **3 mnd**, **Jaar** of **5 jaar** boven de grafiek. De app onthoudt je keuze.
+- **Elke weging is een punt** in de grafiek, met een lijn ertussen (geen gemiddelde meer). Meerdere metingen op één dag tellen als één punt.
+- **Verschil volgt de periode** ("−1,8 kg in 3 maanden"), met daaronder het verschil met je vorige meting.
+- **Kleuren:** gewicht in groen (getal, lijn en linker as), vet in violet; de toelichtingen eronder in wit.
+
 ## 1.0.1 – 7 december 2026
 - **Trainingskaart duidelijker:** in plaats van "Dag 1 van 3" staat er *Vandaag* met de naam van de training, en daaronder welke trainingen erna komen.
 - **De ring toont je reeks** (dagen op rij) en loopt vol naar de volgende mijlpaal: 7, 14, 30, 60 en 100 dagen. Onder de kaart staat hoeveel dagen het nog is, en je record. "0 van 7 deze week" is vervallen.

@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -65,23 +65,28 @@ class App:
             "plan": self.with_media(t.today_plan()),
             "quiet": t.quiet_today(), "quiet_before": t.quiet_before(),
             "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
-            "body": self._body(),
+            "body": self._body(q.get("gewicht", ["3m"])[0]),
             "suggestion": t.suggestion(),
         }
 
-    def _body(self):
-        """Laatste gewicht en vet, het verschil sinds de eerste meting en de lijn van de laatste 3 maanden."""
-        out = {}
+    WEIGHT_PERIODS = {"3m": 91, "1j": 365, "5j": 1826}
+
+    def _body(self, period="3m"):
+        """Laatste gewicht en vet, één punt per meetdag in de gekozen periode, en het verschil met de vorige meting."""
+        days = self.WEIGHT_PERIODS.get(period, 91)
+        since = dt.date.today() - dt.timedelta(days=days - 1)
+        out = {"period": period if period in self.WEIGHT_PERIODS else "3m"}
         for kind in ("weight", "bodyfat"):
             last = insight.latest(self.store, kind)
             if not last:
                 out[kind] = None
                 continue
-            first = self.store.one("SELECT day, value FROM measurements WHERE type = ? AND status = 'ok' "
-                                   "ORDER BY ts, rowid LIMIT 1", (kind,))
-            out[kind] = {"value": round(last["value"], 1), "ts": last["ts"],
-                         "since_start": round(last["value"] - first["value"], 1), "start_day": first["day"],
-                         "line": insight.series(self.store, kind, 90, window=14)["ma"]}
+            line = [[d, round(v, 2)] for d, v in insight._daily(self.store, kind, since)]
+            recent = insight._daily(self.store, kind)[-2:]
+            out[kind] = {"value": round(last["value"], 1), "ts": last["ts"], "line": line,
+                         "delta": round(line[-1][1] - line[0][1], 1) if len(line) > 1 else None,
+                         "delta_prev": round(recent[1][1] - recent[0][1], 1) if len(recent) == 2 else None,
+                         "prev_day": recent[0][0] if len(recent) == 2 else None}
         return out
 
     def api_training(self, q):

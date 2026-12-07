@@ -145,6 +145,7 @@
         if (!l.pts.length) continue;
         const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), S.Y(p[1])]);
         out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (l.dots) P.forEach(([x, y]) => { out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${l.dots}" fill="${l.color || sd.color}"/>`; });
       }
       return out;
     };
@@ -152,7 +153,7 @@
     svg += drawSide(spec.left, L);
     // x-as: begin, midden en eind
     const span = (x1 - x0) / 864e5;
-    const fmtX = (t) => { const dd = new Date(t); return span <= 70 ? `${dd.getDate()} ${MONTHS[dd.getMonth()]}` : `${MONTHS[dd.getMonth()]}${span > 400 ? " '" + String(dd.getFullYear()).slice(2) : ''}`; };
+    const fmtX = (t) => { const dd = new Date(t); return span <= 70 ? `${dd.getDate()} ${MONTHS[dd.getMonth()]}` : span > 1000 ? String(dd.getFullYear()) : `${MONTHS[dd.getMonth()]}${span > 400 ? " '" + String(dd.getFullYear()).slice(2) : ''}`; };
     const xs = [x0, (x0 + x1) / 2, x1];
     xs.forEach((t, i) => { svg += txt(X(t).toFixed(1), H - 5, fmtX(t), ['start', 'middle', 'end'][i], '#A3A9BC'); });
     return svg + '</svg>';
@@ -211,8 +212,10 @@
   window.addEventListener('hashchange', route);
 
   // ---------- vandaag ----------
+  const WEIGHT_PERIODS = [['3m', '3 mnd', 'in 3 maanden'], ['1j', 'Jaar', 'in een jaar'], ['5j', '5 jaar', 'in 5 jaar']];
+  let weightPeriod = (() => { try { return localStorage.getItem('fit.weightPeriod') || '3m'; } catch (e) { return '3m'; } })();
   async function renderToday() {
-    const d = await api('api/vandaag');
+    const d = await api('api/vandaag?gewicht=' + weightPeriod);
     const date = parseDay(d.date);
     const p = d.plan;
     const ci = cycleIndex(d.cycle, p.day);
@@ -242,26 +245,39 @@
           <span class="switch"><input type="checkbox" id="quiet"${d.quiet ? ' checked' : ''} aria-label="Stille training"><span></span></span></label>`}
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Gedaan ✓ · nog een training' : 'Start training'}</button>
       </section>`;
-    // gewicht
+    // gewicht: één punt per meetdag, periode naar keuze
     const w = d.body.weight, f = d.body.bodyfat;
+    const per = WEIGHT_PERIODS.find((x) => x[0] === d.body.period) || WEIGHT_PERIODS[0];
     let measured = '';
     if (w) { const ts = new Date(w.ts); const dayIso = isoDay(ts);
       measured = `Gemeten ${dayIso === isoDay(new Date()) ? 'vandaag' : shortDate(dayIso)} ${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}`; }
+    const prevLine = w && w.delta_prev != null ? `${signed(w.delta_prev)} kg${f && f.delta_prev != null ? ` en ${signed(f.delta_prev)} %-punt` : ''} sinds vorige meting (${shortDate(w.prev_day)})` : '';
+    const seg = `<div class="seg wide" role="group" aria-label="Periode" style="margin-top:14px">${WEIGHT_PERIODS.map(([k, label]) =>
+      `<button type="button" data-wp="${k}" aria-pressed="${k === per[0]}" class="${k === per[0] ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+    const chart = w && w.line.length > 1 ? `<div style="margin-top:10px">${axisChart({ h: 150, ticks: 3,
+        label: `Gewicht${f ? ' (kg, linker as) en vetpercentage (%, rechter as)' : ' in kg'} ${per[2]}, één punt per meting`,
+        left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.line, width: 1.5, dots: w.line.length <= 60 ? 3 : 0 }] },
+        ...(f && f.line.length > 1 ? { right: { unit: '%', color: VIOLET, lines: [{ pts: f.line, width: 1.5, dots: f.line.length <= 60 ? 3 : 0 }] } } : {}) })}</div>`
+      : `<p class="small muted" style="margin:12px 0 0">Nog te weinig metingen ${per[2]} voor een grafiek.</p>`;
     const gewicht = !w ? `
       <section class="card soft">${cardHead('Gewicht')}
         <p class="small muted" style="margin:8px 0 0">Nog geen metingen. Koppel de sensoren in Instellingen.</p></section>` : `
       <section class="card">
         <div class="between" style="min-height:28px"><h2 class="eyebrow" style="margin:0">Gewicht</h2><span class="small muted" style="font-size:12px">${measured}</span></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
-          <div><div class="num" style="font-size:34px;line-height:1.1">${nl(w.value)} <span class="muted" style="font-size:15px">KG</span></div><div class="small accent">${signed(w.since_start)} kg sinds ${shortDate(w.start_day)}${w.start_day.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + w.start_day.slice(0, 4) : ''}</div></div>
-          <div><div class="num violet" style="font-size:34px;line-height:1.1">${f ? nl(f.value) : '–'} <span class="muted" style="font-size:15px">%</span></div><div class="small violet">${f ? `vet · ${signed(f.since_start)} %-punt` : ''}</div></div>
+          <div><div class="num accent" style="font-size:34px;line-height:1.1">${nl(w.value)} <span class="muted" style="font-size:15px">KG</span></div><div class="small" style="color:var(--ink)">${w.delta != null ? `${signed(w.delta)} kg ${per[2]}` : ''}</div></div>
+          <div><div class="num violet" style="font-size:34px;line-height:1.1">${f ? nl(f.value) : '–'} <span class="muted" style="font-size:15px">%</span></div><div class="small" style="color:var(--ink)">${f ? 'vet' + (f.delta != null ? ` · ${signed(f.delta)} %-punt` : '') : ''}</div></div>
         </div>
-        ${w.line.length > 1 ? `<div style="margin-top:14px">${axisChart({ h: 150, ticks: 3, label: `Gewicht${f ? ' (kg, linker as) en vetpercentage (%, rechter as)' : ' in kg'}, laatste 3 maanden`,
-          left: { unit: 'kg', color: '#F2F4FA', lines: [{ pts: w.line, width: 2 }] },
-          ...(f && f.line.length > 1 ? { right: { unit: '%', color: VIOLET, lines: [{ pts: f.line, width: 2 }] } } : {}) })}</div>` : ''}
+        ${prevLine ? `<div class="small muted" style="margin-top:6px;font-size:12px">${prevLine}</div>` : ''}
+        ${seg}${chart}
       </section>`;
     view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${gewicht}`;
     $('#start').onclick = startWorkout;
+    view.querySelectorAll('[data-wp]').forEach((b) => { b.onclick = () => {
+      weightPeriod = b.dataset.wp;
+      try { localStorage.setItem('fit.weightPeriod', weightPeriod); } catch (e) { /* geen opslag: alleen deze sessie */ }
+      renderToday();
+    }; });
     const q = $('#quiet');
     if (q) q.onchange = async () => {
       q.disabled = true;
