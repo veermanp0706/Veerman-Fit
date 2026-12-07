@@ -9,7 +9,6 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import activity
 import hasensors
 import insight
 import notify
@@ -17,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "0.9.0"
+VERSION = "1.0.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -56,10 +55,7 @@ class App:
     # --- GET ---------------------------------------------------------------
     def api_today(self, q):
         t = self.training
-        monday = dt.date.today() - dt.timedelta(days=dt.date.today().weekday())
         streak, longest = t.streaks()
-        weight = insight.series(self.store, "weight", 30)
-        fat = insight.series(self.store, "bodyfat", 30)
         return {
             "date": dt.date.today().isoformat(),
             "day_number": streak + (0 if t.trained_today() else 1),
@@ -69,26 +65,23 @@ class App:
             "plan": self.with_media(t.today_plan()),
             "quiet": t.quiet_today(), "quiet_before": t.quiet_before(),
             "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
-            "weight": weight, "bodyfat": fat,
             "body": self._body(),
-            "activity": activity.today(self.store),
-            "week_steps": activity.week(self.store, monday),
             "suggestion": t.suggestion(),
         }
 
     def _body(self):
-        """Laatste gewicht en vet met het verschil t.o.v. een week eerder."""
+        """Laatste gewicht en vet, het verschil sinds de eerste meting en de lijn van de laatste 3 maanden."""
         out = {}
         for kind in ("weight", "bodyfat"):
             last = insight.latest(self.store, kind)
             if not last:
                 out[kind] = None
                 continue
-            ref_day = (dt.date.fromisoformat(last["day"]) - dt.timedelta(days=7)).isoformat()
-            prev = self.store.one("SELECT AVG(value) AS v FROM measurements WHERE type = ? AND status = 'ok' AND day BETWEEN ? AND ?",
-                                  (kind, (dt.date.fromisoformat(ref_day) - dt.timedelta(days=2)).isoformat(), ref_day))
+            first = self.store.one("SELECT day, value FROM measurements WHERE type = ? AND status = 'ok' "
+                                   "ORDER BY ts, rowid LIMIT 1", (kind,))
             out[kind] = {"value": round(last["value"], 1), "ts": last["ts"],
-                         "delta7": round(last["value"] - prev["v"], 1) if prev and prev["v"] is not None else None}
+                         "since_start": round(last["value"] - first["value"], 1), "start_day": first["day"],
+                         "line": insight.series(self.store, kind, 90, window=14)["ma"]}
         return out
 
     def api_training(self, q):
@@ -102,31 +95,12 @@ class App:
                                 for k, e in program.EXERCISES.items() if e["group"] == g] for g in program.GROUPS},
                 "groups": program.GROUPS}
 
-    def api_insight(self, q):
-        period = q.get("periode", ["jaar"])[0]
-        if period not in insight.PERIODS:
-            period = "jaar"
-        days = insight.PERIODS[period]
-        since = insight.ALL_SINCE if period == "alles" else None
-        window = insight.WINDOW[period]
-        return {
-            "period": period,
-            "window": window,
-            "weight": insight.series(self.store, "weight", days, since, window),
-            "bodyfat": insight.series(self.store, "bodyfat", days, since, window),
-            **{k: activity.series(self.store, k, since or (dt.date.today() - dt.timedelta(days=days - 1) if days else None))
-               for k in ("steps", "sleep", "rhr")},
-            "consistency": insight.consistency(self.training),
-            "exercises": insight.exercise_progress(self.store),
-        }
-
     def api_settings(self, q):
         cands = hasensors.candidates()
         return {
             "level": self.training.level(),
             "rest_s": self.training.rest(),
             "quiet_before": self.training.quiet_before(),
-            "step_goal": activity.step_goal(self.store),
             "minutes": self.training.today_plan()["minutes"],
             "reminder": self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""}),
             "devices": notify.devices(),
@@ -184,11 +158,6 @@ class App:
             self.training.set_level(body["level"])
         if "rest_s" in body:
             self.store.set("rest_s", max(10, min(180, int(body["rest_s"]))))
-        if "step_goal" in body:
-            g = str(body["step_goal"] or "").strip()
-            if not (g.isdigit() and 1000 <= int(g) <= 50000):
-                raise ValueError("stappendoel tussen 1.000 en 50.000")
-            self.store.set("step_goal", int(g))
         if "quiet_before" in body:
             qb = str(body["quiet_before"] or "")
             if qb and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", qb):
@@ -229,7 +198,6 @@ APP = None
 GET_ROUTES = {
     "/api/vandaag": "api_today",
     "/api/training": "api_training",
-    "/api/inzicht": "api_insight",
     "/api/instellingen": "api_settings",
     "/api/metingen": "api_measurements",
     "/api/training/alternatieven": "api_alternatives",

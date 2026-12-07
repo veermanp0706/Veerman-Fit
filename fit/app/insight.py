@@ -1,11 +1,5 @@
-"""Reeksen voor de grafieken: gewicht, vetpercentage, consistentie, voortgang per oefening."""
+"""Gewicht en vetpercentage: reeksen, laatste meting en losse metingen."""
 import datetime as dt
-
-import program
-
-PERIODS = {"week": 7, "maand": 30, "jaar": 365, "alles": None}
-ALL_SINCE = dt.date(2024, 1, 1)            # "alles" begint op 1 januari 2024
-WINDOW = {"week": 3, "maand": 7, "jaar": 14, "alles": 28}  # dagen voor het voortschrijdend gemiddelde
 
 
 def _daily(store, kind, since=None):
@@ -78,42 +72,3 @@ def raw_measurements(store, kind, days=14):
     return {"type": kind, "metingen": rows,
             "per_dag": {d: {"aantal": len(v), "gemiddelde": round(sum(v) / len(v), 2), "min": min(v), "max": max(v)}
                         for d, v in per_day.items()}}
-
-
-def consistency(training, weeks=12):
-    days = training.trained_days()
-    t = dt.date.today()
-    # begin op een maandag, zodat elke kolom een week is
-    start = t - dt.timedelta(days=t.weekday()) - dt.timedelta(weeks=weeks - 1)
-    cells = []
-    for i in range(weeks * 7):
-        d = start + dt.timedelta(days=i)
-        cells.append(None if d > t else (d in days))
-    trained = sum(1 for c in cells if c)
-    return {"cells": cells, "per_week": round(trained / weeks, 1)}
-
-
-def exercise_progress(store, weeks=8):
-    """Beste set per week, voor de oefeningen die de laatste weken het vaakst gedaan zijn."""
-    t = dt.date.today()
-    monday = t - dt.timedelta(days=t.weekday())
-    start = monday - dt.timedelta(weeks=weeks - 1)
-    rows = store.query(
-        "SELECT s.day, x.exercise, MAX(x.value) AS best FROM sets x JOIN sessions s ON s.id = x.session_id "
-        "WHERE s.finished IS NOT NULL AND s.day >= ? GROUP BY s.day, x.exercise",
-        (start.isoformat(),),
-    )
-    count, out = {}, {}
-    for r in rows:
-        key = r["exercise"]
-        if key not in program.EXERCISES:
-            continue
-        count[key] = count.get(key, 0) + 1
-        w = (dt.date.fromisoformat(r["day"]) - start).days // 7
-        series = out.setdefault(key, [None] * weeks)
-        if 0 <= w < weeks:
-            series[w] = r["best"] if series[w] is None else max(series[w], r["best"])
-    top = sorted(out, key=lambda k: (-count[k], program.EXERCISES[k]["name"]))[:10]
-    return {"weeks": weeks, "series": {k: out[k] for k in top},
-            "names": {k: program.EXERCISES[k]["name"] for k in top},
-            "kinds": {k: program.EXERCISES[k]["kind"] for k in top}}

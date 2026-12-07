@@ -57,13 +57,6 @@ CREATE TABLE IF NOT EXISTS food_items (      -- één gelogd product uit een voe
     PRIMARY KEY (app, uuid)
 );
 CREATE INDEX IF NOT EXISTS food_items_day ON food_items(day);
-CREATE TABLE IF NOT EXISTS daily (           -- één waarde per dag uit de sensoren: stappen, afstand, verdiepingen, slaap, rusthartslag
-    type  TEXT NOT NULL,
-    day   TEXT NOT NULL,                       -- lokale datum
-    value REAL NOT NULL,
-    at    TEXT,                                -- laatste update (ISO)
-    PRIMARY KEY (type, day)
-);
 CREATE TABLE IF NOT EXISTS menu (
     day     TEXT PRIMARY KEY,              -- lokale datum JJJJ-MM-DD
     meal_id INTEGER NOT NULL

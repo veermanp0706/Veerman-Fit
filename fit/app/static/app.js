@@ -77,6 +77,7 @@
   }
 
   // ---- grafiek met y-as links (en eventueel rechts) ----
+  // ---- grafiek met y-as links (en eventueel rechts) ----
   function niceStep(raw) {
     const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
     for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p;
@@ -136,14 +137,14 @@
         const bw = Math.max(2, barW * 0.62);
         sd.bars.forEach((b, i) => {
           const x = X(parseDay(b[0]).getTime()) - bw / 2, y = S.Y(b[1]);
-          out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, pt + ih - y).toFixed(1)}" rx="${Math.min(3, bw / 3).toFixed(1)}" fill="${b[2] || sd.color}" opacity="${b[2] ? 1 : i === sd.bars.length - 1 ? 1 : 0.4}"/>`;
+          out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, pt + ih - y).toFixed(1)}" rx="${Math.min(3, bw / 3).toFixed(1)}" fill="${sd.color}" opacity="${i === sd.bars.length - 1 ? 1 : 0.4}"/>`;
           if (sd.labels) out += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="12" font-weight="700" fill="#A3A9BC">${fmtTick(b[1])}</text>`;
         });
       }
       for (const l of sd.lines || []) {
         if (!l.pts.length) continue;
         const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), S.Y(p[1])]);
-        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}"${l.dash ? ` stroke-dasharray="${l.dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`;
       }
       return out;
     };
@@ -156,10 +157,6 @@
     xs.forEach((t, i) => { svg += txt(X(t).toFixed(1), H - 5, fmtX(t), ['start', 'middle', 'end'][i], '#A3A9BC'); });
     return svg + '</svg>';
   }
-  function legend(items) {
-    return `<div class="legend">${items.map(([t, c, bar]) => `<span><i style="background:${c};height:${bar ? 8 : 3}px"></i>${esc(t)}</span>`).join('')}</div>`;
-  }
-
   function lineChart(lines, { w = 310, h = 64, pad = 6 } = {}) {
     const all = lines.flatMap((l) => l.pts.map((p) => parseDay(p[0]).getTime()));
     if (!all.length) return '';
@@ -198,7 +195,7 @@
   }
 
   // ---------- router ----------
-  const ROUTES = { vandaag: renderToday, training: renderTraining, inzicht: renderInsight, instellingen: renderSettings };
+  const ROUTES = { vandaag: renderToday, training: renderTraining, instellingen: renderSettings };
   const TAB_OF = {};
   let flow = null; // actieve training
 
@@ -236,61 +233,25 @@
           <span class="switch"><input type="checkbox" id="quiet"${d.quiet ? ' checked' : ''} aria-label="Stille training"><span></span></span></label>`}
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Gedaan ✓ · nog een training' : 'Start training'}</button>
       </section>`;
-    // beweging
-    const a = d.activity;
-    const left = a.steps != null ? a.goal - a.steps : null;
-    const beweging = a.steps == null ? `
-      <section class="card soft">${cardHead('Beweging')}
-        <p class="small muted" style="margin:8px 0 12px">Nog geen stappen binnen. Zet de stappensensor aan in de Home Assistant-app en koppel hem in Instellingen.</p>
-        <a class="btn sm glass" href="#instellingen">Naar instellingen</a></section>` : `
-      <section class="card">
-        ${cardHead('Beweging', 'Inzicht', '#inzicht')}
-        <div class="row" style="gap:16px;margin-top:10px">${bigRing(a.steps / a.goal, 'rgba(242,244,250,0.9)', `<div class="num" style="font-size:22px;line-height:1">${Math.round(a.steps / a.goal * 100)}%</div><div class="small muted" style="font-size:11px">van doel</div>`)}
-          <div class="grow"><div class="num" style="font-size:30px;line-height:1">${kc(a.steps)} <span class="muted" style="font-size:15px">/ ${kc(a.goal)} STAPPEN</span></div>
-            ${a.distance != null || a.floors != null ? `<div class="small muted" style="font-size:14px;margin-top:6px">${[a.distance != null ? nl(a.distance) + ' km gelopen' : '', a.floors != null ? kc(a.floors) + (a.floors === 1 ? ' verdieping' : ' verdiepingen') : ''].filter(Boolean).join(' · ')}</div>` : ''}
-            <div class="small ${left > 0 ? 'muted' : 'accent'}" style="margin-top:4px">${left > 0 ? `Nog ${kc(left)} stappen, ongeveer ${Math.max(1, Math.round(left / 105))} min wandelen` : 'Stappendoel gehaald'}</div></div></div>
-      </section>`;
-    // herstel
-    const herstel = a.sleep == null && a.rhr == null ? '' : `
-      <section class="card">
-        ${cardHead('Herstel', 'Inzicht', '#inzicht')}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
-          <div><div class="num" style="font-size:30px;color:${BLUE}">${hm(a.sleep)} <span class="muted" style="font-size:15px">UUR</span></div><div class="small muted">slaap${a.sleep_avg7 ? ' · gem. ' + hm(a.sleep_avg7) : ''}</div></div>
-          <div><div class="num" style="font-size:30px;color:${BLUE}">${a.rhr ?? '–'} <span class="muted" style="font-size:15px">BPM</span></div><div class="small muted">rusthartslag${a.rhr_delta30 != null ? ` · ${signed(a.rhr_delta30, 0)} in 30 d` : ''}</div></div>
-        </div>
-      </section>`;
-    // lichaam
+    // gewicht
     const w = d.body.weight, f = d.body.bodyfat;
-    const fmtDelta = (v, unit) => v == null ? '' : `${signed(v)} ${unit} deze week`;
     let measured = '';
-    if (w) { const ts = new Date(w.ts); const todayIso = isoDay(new Date()); const dayIso = isoDay(ts);
-      measured = `Gemeten ${dayIso === todayIso ? 'vandaag' : shortDate(dayIso)} ${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}`; }
-    const lichaam = !w ? `
-      <section class="card soft">${cardHead('Lichaam')}
+    if (w) { const ts = new Date(w.ts); const dayIso = isoDay(ts);
+      measured = `Gemeten ${dayIso === isoDay(new Date()) ? 'vandaag' : shortDate(dayIso)} ${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}`; }
+    const gewicht = !w ? `
+      <section class="card soft">${cardHead('Gewicht')}
         <p class="small muted" style="margin:8px 0 0">Nog geen metingen. Koppel de sensoren in Instellingen.</p></section>` : `
       <section class="card">
-        ${cardHead('Lichaam', 'Inzicht', '#inzicht')}
+        <div class="between" style="min-height:28px"><h2 class="eyebrow" style="margin:0">Gewicht</h2><span class="small muted" style="font-size:12px">${measured}</span></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
-          <div><div class="num" style="font-size:30px">${nl(w.value)} <span class="muted" style="font-size:15px">KG</span></div><div class="small accent">${fmtDelta(w.delta7, 'kg')}</div></div>
-          <div><div class="num violet" style="font-size:30px">${f ? nl(f.value) : '–'} <span class="muted" style="font-size:15px">%</span></div><div class="small violet">${f ? 'vet' + (f.delta7 != null ? ` · ${signed(f.delta7)} %-punt` : '') : ''}</div></div>
+          <div><div class="num" style="font-size:34px;line-height:1.1">${nl(w.value)} <span class="muted" style="font-size:15px">KG</span></div><div class="small accent">${signed(w.since_start)} kg sinds ${shortDate(w.start_day)}${w.start_day.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + w.start_day.slice(0, 4) : ''}</div></div>
+          <div><div class="num violet" style="font-size:34px;line-height:1.1">${f ? nl(f.value) : '–'} <span class="muted" style="font-size:15px">%</span></div><div class="small violet">${f ? `vet · ${signed(f.since_start)} %-punt` : ''}</div></div>
         </div>
-        <div class="small muted" style="margin-top:6px;font-size:12px">${measured}</div>
+        ${w.line.length > 1 ? `<div style="margin-top:14px">${axisChart({ h: 150, ticks: 3, label: `Gewicht${f ? ' (kg, linker as) en vetpercentage (%, rechter as)' : ' in kg'}, laatste 3 maanden`,
+          left: { unit: 'kg', color: '#F2F4FA', lines: [{ pts: w.line, width: 2 }] },
+          ...(f && f.line.length > 1 ? { right: { unit: '%', color: VIOLET, lines: [{ pts: f.line, width: 2 }] } } : {}) })}</div>` : ''}
       </section>`;
-    // deze week
-    const names = ['MA', 'DI', 'WO', 'DO', 'VR', 'ZA', 'ZO'];
-    const cells = names.map((n, i) => {
-      const today = i === d.week.today_index, future = i > d.week.today_index;
-      const tr = d.week.days[i], st = d.week_steps[i];
-      const trCls = tr ? 'on' : future || today ? 'todo' : '';
-      const fdCls = st === true ? 'ok' : st === false ? 'low' : future || today ? 'todo' : '';
-      return `<div class="wk${today ? ' today' : ''}"><span>${n}</span><i class="tr ${trCls}"></i><b class="fd ${fdCls}"></b></div>`;
-    }).join('');
-    const week = `
-      <section class="card soft">${cardHead('Deze week')}
-        <div class="wkgrid" role="img" aria-label="Deze week: ${d.week.count} keer getraind">${cells}</div>
-        <div class="wklegend"><span><i class="tr on"></i>getraind</span><span><b class="fd ok"></b>stappendoel gehaald</span><span><b class="fd low"></b>niet gehaald</span></div>
-      </section>`;
-    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${beweging}${lichaam}${herstel}${week}`;
+    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${gewicht}`;
     $('#start').onclick = startWorkout;
     const q = $('#quiet');
     if (q) q.onchange = async () => {
@@ -456,10 +417,6 @@
   }
 
   // ---------- kaarten ----------
-  const BLUE = '#5CC8F2';
-  const kc = (v) => nl(v, 0);
-  /** Uren als u:mm (7,1 -> 7:06). */
-  const hm = (h) => { if (h == null) return '–'; const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
   /** Ring met inhoud in het midden (reeks bij training, stappendoel bij beweging). */
   function bigRing(pct, color, inner, size = 88) {
     const st = 9, r = (size - st) / 2, c = 2 * Math.PI * r;
@@ -474,97 +431,8 @@
     return `<div class="between" style="min-height:28px"><h2 class="eyebrow" style="margin:0">${title}</h2>${link ? `<a class="link accent" href="${href}" style="padding-right:0">${link} ${ICON.chev}</a>` : ''}</div>`;
   }
 
-  // ---------- inzicht: beweging en herstel ----------
-  const noSensor = (title, what) => `<section class="card soft"><h2 class="eyebrow" style="margin:0">${title}</h2>
-    <p class="small muted" style="margin:8px 0 0">Nog geen ${what}. Zet de sensor aan in de Home Assistant-app en koppel hem in Instellingen.</p></section>`;
-  const perWeek = (s) => s.weekly ? ', gemiddeld per week' : '';
-  function stepsCard(s) {
-    if (!s.points.length) return noSensor('Stappen per dag', 'stappen');
-    const done = (v) => v >= s.goal;
-    const bars = s.points.map((p) => [p[0], p[1], done(p[1]) ? 'rgba(242,244,250,0.85)' : 'rgba(255,255,255,0.3)']);
-    const first = s.points[0][0], last = s.points[s.points.length - 1][0];
-    return `<section class="card">
-      <h2 class="eyebrow" style="margin:0">Stappen per dag${perWeek(s)}</h2>
-      <div class="num" style="font-size:30px;margin-top:6px">${kc(s.avg)} <span class="muted" style="font-size:15px">GEM. PER DAG</span></div>
-      <div class="small muted">${s.days ? `Doel ${kc(s.goal)} gehaald op ${s.goal_days} van ${s.days} ${s.days === 1 ? 'dag' : 'dagen'}` : `Doel ${kc(s.goal)} per dag`}</div>
-      <div style="margin-top:10px">${axisChart({ h: 170, ticks: 4, label: `Stappen per dag${perWeek(s)}, met stippellijn voor het stappendoel`,
-        left: { unit: 'stap', color: 'rgba(242,244,250,0.85)', zero: true, bars, lines: [{ pts: [[first, s.goal], [last, s.goal]], color: ACCENT, width: 1.5, dash: '5 4' }] } })}</div>
-      ${legend([['Stappendoel', ACCENT], ['Doel gehaald', 'rgba(242,244,250,0.85)', true], ['Niet gehaald', 'rgba(255,255,255,0.3)', true]])}
-    </section>`;
-  }
-  function sleepCard(s) {
-    if (!s.points.length) return noSensor('Slaap per nacht', 'slaapgegevens');
-    return `<section class="card">
-      <h2 class="eyebrow" style="margin:0">Slaap per nacht${perWeek(s)}</h2>
-      <div class="num" style="font-size:30px;margin-top:6px;color:${BLUE}">${hm(s.avg)} <span class="muted" style="font-size:15px">GEM. UUR</span></div>
-      ${s.min ? `<div class="small muted">Kortste nacht: ${shortDate(s.min.day)}${s.min.day.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + s.min.day.slice(0, 4) : ''} · ${hm(s.min.value)}</div>` : ''}
-      <div style="margin-top:10px">${axisChart({ h: 160, ticks: 4, label: `Uren slaap per nacht${perWeek(s)}`,
-        left: { unit: 'uur', color: BLUE, zero: true, bars: s.points.map((p) => [p[0], p[1], BLUE]) } })}</div>
-    </section>`;
-  }
-  function rhrCard(s) {
-    if (!s.points.length) return noSensor('Rusthartslag', 'rusthartslag');
-    return `<section class="card">
-      <h2 class="eyebrow" style="margin:0">Rusthartslag${perWeek(s)}</h2>
-      <div class="num" style="font-size:30px;margin-top:6px;color:${BLUE}">${nl(s.last, 0)} <span class="muted" style="font-size:15px">BPM</span></div>
-      <div class="small muted">Lager is fitter${s.delta != null ? ` · ${signed(s.delta, 0)} in deze periode` : ''}</div>
-      <div style="margin-top:10px">${axisChart({ h: 150, ticks: 4, label: `Rusthartslag in slagen per minuut${perWeek(s)}`,
-        left: { unit: 'bpm', color: BLUE, lines: [{ pts: s.points, width: 2.5 }] } })}</div>
-    </section>`;
-  }
-
-  let insightPeriod = 'jaar', insightExercise = 'pushups';
-  async function renderInsight() {
-    const d = await api('api/inzicht?periode=' + insightPeriod);
-    const w = d.weight, f = d.bodyfat;
-    const label = { week: 'deze week', maand: 'deze maand', jaar: 'dit jaar', alles: 'in totaal' }[d.period];
-    const cells = d.consistency.cells.map((c) => `<div style="border-radius:5px;background:${c === null ? 'transparent' : c ? ACCENT : 'rgba(255,255,255,0.08)'}"></div>`).join('');
-    const ex = d.exercises;
-    if (!ex.series[insightExercise]) insightExercise = Object.keys(ex.series)[0] || '';
-    const sr = ex.series[insightExercise] || Array(ex.weeks).fill(null);
-    const mon = new Date(); mon.setHours(12, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-    const wk = (i) => { const t = new Date(mon); t.setDate(t.getDate() - 7 * (sr.length - 1 - i)); return isoDay(t); };
-    const exUnit = ex.kinds[insightExercise] === 'time' ? 'sec' : 'herh.';
-    const exBars = sr.map((v, i) => [wk(i), v]).filter((p) => p[1] != null);
-    view.innerHTML = `
-      ${tabHeader('Lange termijn', 'Inzicht')}
-      <div class="seg wide" role="group" aria-label="Periode">${['week', 'maand', 'jaar', 'alles'].map((p) => `<button data-p="${p}" class="${p === d.period ? 'on' : ''}" aria-pressed="${p === d.period}">${p}</button>`).join('')}</div>
-      <section class="card">
-        ${w.last == null ? '<p class="muted" style="margin:0">Nog geen gewichtsmetingen. Koppel de sensor in Instellingen.</p>' : `
-        <div class="between" style="align-items:flex-start">
-          <div><div class="row small muted" style="gap:6px"><span style="width:10px;height:3px;border-radius:2px;background:${ACCENT}"></span>Gewicht</div>
-            <div class="num" style="font-size:32px">${nl(w.last)} <span class="muted" style="font-size:16px">KG</span></div>
-            <div class="small accent">${signed(w.delta)} kg ${label}</div></div>
-          <div style="text-align:right"><div class="row small muted" style="gap:6px;justify-content:flex-end"><span style="width:10px;height:3px;border-radius:2px;background:${VIOLET}"></span>Vet</div>
-            <div class="num" style="font-size:32px">${f.last == null ? '–' : nl(f.last)} <span class="muted" style="font-size:16px">%</span></div>
-            <div class="small violet">${f.delta == null ? '' : signed(f.delta) + ' % ' + label}</div></div>
-        </div>
-        <div style="margin-top:12px">${axisChart({ h: 200, label: 'Gewicht (kg, linker as) en vetpercentage (%, rechter as)',
-          left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.points, width: 1.5, opacity: 0.3 }, { pts: w.ma, scaleFrom: w.points }] },
-          right: f.ma.length ? { unit: 'vet %', color: VIOLET, lines: [{ pts: f.ma, width: 2.5 }] } : null })}</div>
-        ${legend([['Gewicht · linker as (kg)', ACCENT], ...(f.ma.length ? [['Vetpercentage · rechter as (%)', VIOLET]] : [])])}
-        <div class="small muted" style="margin-top:6px;font-size:12px">Dikke lijnen: gemiddelde over ${d.window || 7} dagen; dunne lijn: losse metingen</div>`}
-      </section>
-      ${stepsCard(d.steps)}${sleepCard(d.sleep)}${rhrCard(d.rhr)}
-      <section class="card soft">
-        <div class="between"><div class="eyebrow">12 weken</div><div class="num" style="font-size:22px;white-space:nowrap">${nl(d.consistency.per_week)} <span class="muted" style="font-size:13px">DAGEN/WEEK</span></div></div>
-        <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:column;grid-template-rows:repeat(7,18px);gap:4px;margin-top:12px" role="img" aria-label="Trainingsdagen in de laatste 12 weken">${cells}</div>
-      </section>
-      <section class="card soft">
-        <div class="eyebrow">Per oefening</div>
-        <div class="chips" style="margin-top:10px">${Object.keys(ex.names).map((k) => `<button class="chip ${k === insightExercise ? 'on' : ''}" data-ex="${k}">${esc(ex.names[k])}</button>`).join('')}</div>
-        <div style="margin-top:12px">${exBars.length ? axisChart({ h: 160, ticks: 4, slots: sr.length, from: wk(0), to: wk(sr.length - 1),
-          label: `Beste set per week in ${exUnit === 'sec' ? 'seconden' : 'herhalingen'}`,
-          left: { unit: exUnit, color: ACCENT, bars: exBars, zero: true, labels: true } }) : '<p class="small muted">Nog geen gegevens.</p>'}</div>
-        <div class="small muted" style="margin-top:6px;font-size:12px">Beste set per week (${ex.kinds[insightExercise] === 'time' ? 'seconden' : 'herhalingen'}) · laatste 8 weken, weken beginnen op maandag</div>
-      </section>`;
-    view.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { insightPeriod = b.dataset.p; renderInsight(); }; });
-    view.querySelectorAll('[data-ex]').forEach((b) => { b.onclick = () => { insightExercise = b.dataset.ex; renderInsight(); }; });
-  }
-
   // ---------- instellingen ----------
-  const SENSORS = [['weight', 'Gewicht', 'kg'], ['bodyfat', 'Vetpercentage', '%'], ['steps', 'Stappen', 'stappen'],
-    ['distance', 'Afstand', 'km'], ['floors', 'Verdiepingen', ''], ['sleep', 'Slaap', 'uur'], ['rhr', 'Rusthartslag', 'bpm']];
+  const SENSORS = [['weight', 'Gewicht', 'kg'], ['bodyfat', 'Vetpercentage', '%']];
   async function renderSettings() {
     const d = await api('api/instellingen');
     const r = d.reminder;
@@ -580,7 +448,7 @@
         .concat(opts.map((o) => `<option value="${esc(o.entity_id)}" ${o.entity_id === cur ? 'selected' : ''}>${esc(o.name)}${o.unit ? ' (' + esc(o.unit) + ')' : ''}</option>`));
       if (cur && !opts.some((o) => o.entity_id === cur)) options.push(`<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
       return `<div class="field" style="border-top:1px solid var(--line-2);margin-top:10px"><label for="sens-${kind}"><span style="display:block">${label}</span>
-        <span class="small muted">${last ? nl(last.value, ['steps', 'floors', 'rhr'].includes(kind) ? 0 : kind === 'distance' ? 2 : 1) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
+        <span class="small muted">${last ? nl(last.value) + ' ' + unit + ' · ' + fmtAt(last.at) : 'Geen meting'}</span></label>
         <select id="sens-${kind}" class="input" style="max-width:200px">${options.join('')}</select></div>
         <div class="small muted" style="font-size:12px;margin-top:-6px;word-break:break-all">${cur ? esc(cur) : ''}</div>`;
     };
@@ -600,12 +468,6 @@
           <select id="rest" class="input">${[20, 30, 45, 60, 90].map((s) => `<option value="${s}" ${s === d.rest_s ? 'selected' : ''}>${s} s</option>`).join('')}</select></div>
       </section>
 
-      <div class="eyebrow" style="margin-top:10px">Beweging</div>
-      <section class="card" style="padding:4px 18px">
-        <div class="field"><div><label for="sgoal" class="label">Stappendoel</label><div class="small muted">Per dag, op Vandaag en Inzicht</div></div>
-          <span class="row" style="gap:6px"><input id="sgoal" class="input" inputmode="numeric" value="${d.step_goal}" style="width:90px;text-align:right"><span class="small muted">stappen</span></span></div>
-      </section>
-
       <div class="eyebrow" style="margin-top:10px">Herinnering</div>
       <section class="card" style="padding:4px 18px">
         <div class="field"><label for="rem-on"><span style="display:block">Herinner me</span><span class="small muted">Alleen als ik nog niet getraind heb</span></label>
@@ -619,7 +481,7 @@
       <section class="card" style="padding:4px 18px">
         <div style="padding:14px 0">
           <div style="font-size:16px">Sensoren uit de Companion-app</div>
-          <div class="small muted" style="margin-top:2px">Zet in de Home Assistant-app de gezondheidssensoren aan die je wilt gebruiken. Nieuwe waarden komen dan automatisch binnen.</div>
+          <div class="small muted" style="margin-top:2px">Nieuwe metingen komen automatisch binnen via Home Assistant.</div>
           ${SENSORS.map(([k, l, u]) => sensorField(k, l, u)).join('')}
           <div class="row small muted" style="gap:8px;margin-top:10px"><span style="width:8px;height:8px;border-radius:50%;background:${ss ? ACCENT : 'var(--muted)'}"></span>${ss ? `Bijgewerkt ${fmtAt(ss.at)}${ss.new ? ' · ' + ss.new + ' nieuw' : ''}` : 'Nog niet bijgewerkt'}</div>
           <button class="chip" id="sens-sync" style="margin-top:10px">Nu bijwerken</button>
@@ -640,7 +502,6 @@
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
     $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
-    $('#sgoal').onchange = async (e) => { await save({ step_goal: e.target.value.replace(/\D/g, '') }); renderSettings(); };
     $('#rem-on').onchange = (e) => save({ reminder: { enabled: e.target.checked, device: $('#rem-dev').value } });
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
     $('#rem-dev').onchange = (e) => save({ reminder: { device: e.target.value } });

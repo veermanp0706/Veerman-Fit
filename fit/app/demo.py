@@ -7,29 +7,8 @@ import health
 import program
 
 
-def seed_daily(store, rnd, today):
-    """Stappen, afstand, verdiepingen, slaap en rusthartslag: een jaar, vandaag nog niet af."""
-    out = []
-    for i in range(365, -1, -1):
-        d = (today - dt.timedelta(days=i)).isoformat()
-        weekend = (today - dt.timedelta(days=i)).weekday() >= 5
-        steps = max(1500, rnd.gauss(8200 if weekend else 7400, 2300))
-        if i == 0:
-            steps = 5380
-        km = steps * 0.00076
-        out += [("steps", d, round(steps)), ("distance", d, round(km, 2)), ("floors", d, rnd.randint(2, 14))]
-        out.append(("sleep", d, round(min(9.5, max(5.0, rnd.gauss(7.2, 0.6))), 2)))
-        out.append(("rhr", d, round(62 - 4 * (365 - i) / 365 + rnd.uniform(-1.5, 1.5))))
-    at = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
-    store.executemany("INSERT OR REPLACE INTO daily(type, day, value, at) VALUES(?, ?, ?, ?)",
-                      [(k, d, v, at) for k, d, v in out])
-
-
 def seed(store):
     if store.get("demo_seeded"):
-        if not store.get("demo_daily"):   # demo van voor 0.9.0
-            seed_daily(store, random.Random(7), dt.date.today())
-            store.set("demo_daily", True)
         return
     rnd = random.Random(42)
     today = dt.date.today()
@@ -47,7 +26,6 @@ def seed(store):
         rows.append(health.row("weight", when, round(w, 1), "import"))
         rows.append(health.row("bodyfat", when, round(f, 1), "import"))
     store.executemany(health.INSERT, rows)
-    seed_daily(store, rnd, today)
 
     # trainingen: 10 weken via het echte rooster, niveau 2 -> 3, af en toe een rustdag; vandaag nog niet
     import json
@@ -79,4 +57,3 @@ def seed(store):
     store.set("level", 3)
     store.set("level_since", (dt.datetime.combine(today - dt.timedelta(days=40), dt.time(0, 0))).isoformat())
     store.set("demo_seeded", True)
-    store.set("demo_daily", True)

@@ -36,14 +36,6 @@ def normalize(kind, value, unit=""):
         value *= 0.45359237
     elif kind == "bodyfat" and value <= 1:
         value *= 100            # Apple bewaart vet als fractie (0,214)
-    elif kind == "distance" and unit in ("m", "meter", "meters"):
-        value /= 1000           # bewaren in km
-    elif kind == "distance" and unit in ("mi", "mile", "miles"):
-        value *= 1.609344
-    elif kind == "sleep" and unit in ("min", "minutes", "minuten"):
-        value /= 60             # bewaren in uren
-    elif kind == "sleep" and unit in ("s", "sec", "seconds"):
-        value /= 3600
     return round(value, 3)
 
 

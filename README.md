@@ -25,9 +25,8 @@ fit/
     program.py     58 oefeningen, dagtypes en niveaus 1–6
     training.py    trainingen, streak, niveauvoorstel
     health.py      hulpfuncties voor metingen
-    hasensors.py   Gezondheid-sensoren uit de Companion-app
-    activity.py    stappen, slaap en rusthartslag per dag
-    insight.py     reeksen voor de grafieken
+    hasensors.py   gewicht en vet uit de Companion-app-sensoren
+    insight.py     gewicht- en vetreeksen
     notify.py      pushmeldingen en dagelijkse herinnering
     demo.py        demomodus (aparte demo.db)
     static/        frontend (vanilla JS), figures-data.js, manifest, iconen, media/

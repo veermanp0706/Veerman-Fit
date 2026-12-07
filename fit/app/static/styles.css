@@ -73,7 +73,7 @@ a { color: var(--accent); }
 .list .val { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* tabbalk */
-.tabs { position: fixed; z-index: 5; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 14px); max-width: 488px; margin: 0 auto; height: 66px; border-radius: 26px; background: rgba(20,22,34,.6); border: 1px solid var(--line); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; text-align: center; font-family: var(--cond); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.tabs { position: fixed; z-index: 5; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 14px); max-width: 488px; margin: 0 auto; height: 66px; border-radius: 26px; background: rgba(20,22,34,.6); border: 1px solid var(--line); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; text-align: center; font-family: var(--cond); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .tabs a { color: var(--muted); text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
 .tabs a svg { width: 22px; height: 22px; }
 .tabs a.on { color: var(--accent); }

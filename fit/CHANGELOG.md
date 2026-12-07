@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 – 7 december 2026
+- **Terug naar de kern: training.** De app heeft nog twee tabbladen: Vandaag en Training.
+- **Vandaag:** de trainingskaart en één kaart *Gewicht* met je laatste gewicht en vetpercentage, het verschil sinds je eerste meting en een grafiek van de laatste 3 maanden (gewicht op de linker as, vet op de rechter as).
+- **Verwijderd:** het tabblad Inzicht (grafieken, 12-wekengrid, voortgang per oefening), stappen, slaap en rusthartslag, en het stappendoel. Bij Apple Gezondheid koppel je alleen nog gewicht en vetpercentage.
+
 ## 0.9.0 – 6 december 2026
 - **Voeding verwijderd:** het tabblad Voeding, de Lifesum-gegevens, het kcal-dagdoel en het importeren van de Gezondheid-export zijn weg. Onderin staan nu drie tabbladen: Vandaag, Training, Inzicht.
 - **Nieuw op Vandaag:**
