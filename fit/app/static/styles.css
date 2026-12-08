@@ -221,3 +221,21 @@ button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: tran
 .wklegend span { display: inline-flex; align-items: center; gap: 6px; }
 .wklegend i.tr, .wklegend b.fd { width: 10px; height: 10px; }
 .wklegend b.fd { border-radius: 3px; }
+
+/* sets tijdens de training */
+.sets { display: flex; gap: 8px; margin-top: 12px; }
+.set { flex: 1; min-width: 0; height: 56px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: rgba(255,255,255,.05); border: 1.5px solid rgba(255,255,255,.14); color: var(--ink); }
+.set b { font-family: var(--cond); font-size: 20px; font-weight: 800; line-height: 1; }
+.set small { font-size: 11px; color: var(--muted); }
+.set.done { background: rgba(198,244,50,.12); border-color: rgba(198,244,50,.5); color: var(--accent); }
+.set.done svg { width: 15px; height: 15px; }
+.set.now { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.set.now small { color: var(--accent-ink); font-weight: 600; }
+/* volgende oefening tijdens de rust */
+.next-card { gap: 14px; align-items: center; padding: 14px; }
+.minifig { width: 132px; height: 82px; flex-shrink: 0; border-radius: 16px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); overflow: hidden; display: flex; align-items: flex-end; }
+.minifig svg, .minifig video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.setdot { width: 22px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); }
+.setdot.past { background: var(--accent); opacity: .45; }
+.setdot.on { background: var(--accent); }

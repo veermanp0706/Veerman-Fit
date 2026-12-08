@@ -675,17 +675,22 @@
     value = Math.max(value, isTime ? 0 : ex.target);
     let running = false, t0 = 0;
 
-    const chips = [
-      ...doneHere.map((v, k) => `<span class="pill" style="text-transform:none;letter-spacing:0;font-family:var(--body);font-weight:500;font-size:14px;padding:6px 12px">Set ${k + 1}: ${v}${isTime ? ' s' : ''} ✓</span>`),
-      ex.previous ? `<span class="pill grey" style="text-transform:none;letter-spacing:0;font-family:var(--body);font-weight:500;font-size:14px;padding:6px 12px">Vorige keer: ${ex.previous.join(' · ')}${isTime ? ' s' : ''}</span>` : '',
-    ].join('');
+    const chips = ex.previous ? `<span class="pill grey" style="text-transform:none;letter-spacing:0;font-family:var(--body);font-weight:500;font-size:14px;padding:6px 12px">Vorige keer: ${ex.previous.join(' · ')}${isTime ? ' s' : ''}</span>` : '';
+    // één blokje per set: klaar (vinkje + je aantal), bezig (groen), nog te doen (doel)
+    const unit = isTime ? ' s' : '×';
+    const setBlocks = Array.from({ length: ex.sets }, (_, k) => {
+      const n = k + 1;
+      if (k < doneHere.length) return `<div class="set done" role="listitem"><span class="row" style="gap:3px">${ICON.check}<b>${doneHere[k]}${isTime ? ' s' : ''}</b></span><small>set ${n} klaar</small></div>`;
+      if (n === flow.s) return `<div class="set now" role="listitem" aria-current="step"><b>${ex.target}${unit}</b><small>set ${n} · nu</small></div>`;
+      return `<div class="set" role="listitem"><b>${ex.target}${unit}</b><small>set ${n}</small></div>`;
+    }).join('');
 
     view.innerHTML = `${topBar()}
       <div style="margin-top:6px">
-        <div class="eyebrow accent" style="font-size:16px">Set ${flow.s} van ${ex.sets}</div>
         <h1 class="h1" style="font-size:${ex.name.length > 16 ? 38 : ex.name.length > 11 ? 46 : 56}px;line-height:.95;margin:2px 0 0">${esc(ex.name)}</h1>
         <p class="muted" style="font-size:15px;line-height:1.45;margin:8px 0 0">${esc(ex.tip)}</p>
       </div>
+      <div class="sets" role="list" aria-label="${ex.sets} sets, set ${flow.s} is bezig">${setBlocks}</div>
       <div class="figure">${media}</div>
       <section class="card" style="text-align:center;padding:20px">
         <div class="eyebrow" style="font-size:13px">${isTime ? `Tijd · doel ${ex.target} s` : `Herhalingen · doel ${ex.target}`}${ex.per_side ? ' per kant' : ''}</div>
@@ -695,7 +700,7 @@
         <div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px;margin-top:14px">${chips}</div>
       </section>
       <div class="flow-bottom">
-        <button class="btn big" id="main">${isTime ? 'Start timer' : 'Set klaar'}</button>
+        <button class="btn big" id="main">${isTime ? 'Start timer' : `Set ${flow.s} klaar`}</button>
         <div class="row" style="gap:4px">
           ${flow.s === 1 && !doneHere.length ? `<button class="link" id="swap">${ICON_SWAP} Wissel</button><span class="muted">·</span>` : ''}
           <button class="link" id="skip">Overslaan</button>
@@ -770,10 +775,12 @@
           <button class="chip" id="more" style="height:44px;padding:0 18px">+15 s</button>
         </div>
       </div>
-      <section class="card row" style="margin-top:8px">
-        <div style="flex:1"><div class="eyebrow" style="font-size:13px">Hierna</div>
-          <div class="num" style="font-size:26px;text-transform:uppercase;line-height:1.1">${esc(ex.name)} · set ${flow.s}</div></div>
-        <div class="num accent" style="font-size:26px">${ex.kind === 'time' ? ex.target + ' s' : ex.target + '×'}</div>
+      <section class="card row next-card" style="margin-top:8px">
+        <div class="minifig">${ex.video ? `<video src="${esc(ex.video)}" autoplay muted loop playsinline aria-hidden="true"></video>` : Figures.render(ex.key, { still: reduced, tight: true, aspect: 132 / 82, label: 'Animatie: ' + ex.name })}</div>
+        <div style="flex:1;min-width:0"><div class="eyebrow" style="font-size:12px">Volgende</div>
+          <div class="num" style="font-size:24px;text-transform:uppercase;line-height:1.05;margin-top:2px">${esc(ex.name)}</div>
+          <div class="small muted" style="margin-top:4px">${ex.sets} ${ex.sets === 1 ? 'set' : 'sets'} × ${ex.kind === 'time' ? ex.target + ' s' : ex.target}${ex.per_side ? ' per kant' : ''} · set ${flow.s}</div>
+          <div class="row" style="gap:4px;margin-top:8px" aria-hidden="true">${Array.from({ length: ex.sets }, (_, k) => `<span class="setdot${k + 1 < flow.s ? ' past' : k + 1 === flow.s ? ' on' : ''}"></span>`).join('')}</div></div>
       </section>
       <div class="flow-bottom">
         <button class="btn big ghost" id="skiprest">Rust overslaan</button>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3 – 8 december 2026
+- **Sets direct zichtbaar** tijdens een oefening: een blokje per set, met een vinkje en je aantal (klaar), groen (bezig) of het doel (nog te doen). De knop noemt de set: "Set 2 klaar".
+- **Volgende oefening tijdens de rust:** een kleine bewegende versie van de animatie, met het aantal sets × herhalingen en welke set er komt.
+- **Stokfiguren gerepareerd:**
+  - *Tuck jump:* met afzet en realistische sprong.
+  - *Zijwaarts beenheffen:* betere houding van benen en arm.
+  - *Voeten:* de juiste kant op bij eenbenige push-up, eenbenige deadlift, eenbenig bruggetje, quadraplex, superman, prone row, zwemmer, W-raise, zijsteun en tuck twist.
+  - *Armen:* zwaaien naar voren bij squatsprong en sprong met gespreide benen; handen achter het hoofd bij fietsen op de rug; ellebogen buigen niet meer de verkeerde kant op bij brede push-up, hand-release push-up en shoulder taps.
+  - *Jumping jacks en halve jacks:* nu met echte sprong.
+
 ## 1.0.2 – 7 december 2026
 - **Gewicht met periode:** kies **3 mnd**, **Jaar** of **5 jaar** boven de grafiek. De app onthoudt je keuze.
 - **Elke weging is een punt** in de grafiek, met een lijn ertussen (geen gemiddelde meer). Meerdere metingen op één dag tellen als één punt.

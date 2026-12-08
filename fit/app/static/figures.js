@@ -16,7 +16,18 @@
     // stilstaand: de meest kenmerkende houding (de tweede sleutelhouding, meestal het diepste punt)
     const keys = f.key || f.frames.map((_, i) => i);
     const base = o.still ? f.frames[keys[Math.min(1, keys.length - 1)]] : f.frames[0];
-    const [bx, by, bw, bh] = f.box || [30, -32, 250, 172];
+    let [bx, by, bw, bh] = f.box || [30, -32, 250, 172];
+    if (o.tight) {
+      // klein formaat (bv. 'Volgende' tijdens de rust): inzoomen op de beweging zelf
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity;
+      f.frames.forEach((fr) => {
+        fr.lines.forEach((l) => l.split(' ').forEach((pt) => { const [x, y] = pt.split(',').map(Number); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); }));
+        x0 = Math.min(x0, fr.head[0] - 9); x1 = Math.max(x1, fr.head[0] + 9); y0 = Math.min(y0, fr.head[1] - 9);
+      });
+      const pad = 10, y1 = 128, h = Math.max(y1 - y0 + pad, (x1 - x0 + 2 * pad) / (o.aspect || 1.6));
+      const w = h * (o.aspect || 1.6);
+      bx = (x0 + x1) / 2 - w / 2; by = y1 - h; bw = w; bh = h;
+    }
     const cx = bx + bw / 2;
     let svg = `<svg viewBox="${bx} ${by} ${bw} ${bh}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${o.label}">`;
     // zijaanzicht: grond + verre ledematen half doorzichtig; vooraanzicht: beide kanten even goed zichtbaar;

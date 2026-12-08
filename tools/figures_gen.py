@@ -118,6 +118,11 @@ def ik(p):
         for cand in (base + al, base - al):
             mid = add(root, d(cand, a))
             key = {"up": mid[1], "down": -mid[1], "back": mid[0], "fwd": -mid[0]}[bend]
+            # een elleboog buigt alleen naar voren, een knie alleen naar achteren: de andere oplossing valt af
+            second_c = ang((target[0] - mid[0], target[1] - mid[1]))
+            r = (second_c - cand + 180) % 360 - 180
+            if (r < -8) if limb == "arm" else (r > 6):
+                key += 1000
             if best is None or key < best[0]:
                 best = (key, cand, mid)
         _, first, mid = best
@@ -236,7 +241,7 @@ ARMS_FLOOR = dict(uaN=90, faN=90, uaF=90, faF=90)
 FLAT_PIN = ("H", 110, GROUND - 5)
 
 def PRONE_FLAT(**kw):
-    p = P(t=90, thN=-90, thF=-90, shN=-90, shF=-90, ftN=-170, ftF=-170, uaN=95, faN=95, uaF=95, faF=95,
+    p = P(t=90, thN=-90, thF=-90, shN=-90, shF=-90, ftN=-96, ftF=-96, uaN=95, faN=95, uaF=95, faF=95,
           pin=FLAT_PIN)
     p.update(kw)
     return p
@@ -302,7 +307,7 @@ DIA = PLANK_HIGH(uaN=-8, faN=-8, uaF=-8, faF=-8)  # handen onder de borst
 FIG["diamond_pushup"] = updown(DIA, down_from(DIA, depth=14))
 BODY_N = ["t", "thN", "shN"]   # lichaam draait, alleen het steunbeen (nabij) draait mee
 BODY_F = ["t", "thF", "shF"]
-SLP = PLANK_HIGH(uaN=4, faN=4, uaF=4, faF=4, thF=-100, shF=-100, ftF=-170, solve=("handN", GROUND, BODY_N))
+SLP = PLANK_HIGH(uaN=4, faN=4, uaF=4, faF=4, thF=-100, shF=-100, ftF=-12, solve=("handN", GROUND, BODY_N))
 FIG["single_leg_pushup"] = updown(SLP, down_from(SLP, body=BODY_N))
 HR_DOWN = down_from(PU, depth=6)
 HR_LIFT = dict(HR_DOWN)
@@ -355,20 +360,23 @@ FIG["wall_sit"]["deco"] = [[96, 20, 96, GROUND]]
 FIG["calf_raise"] = updown(STAND(), STAND(ftN=35, ftF=35), dur=1.8)
 LUNGE = dict(t=180, thN=80, shN=-5, thF=-25, shF=-95, ftF=-15)
 FIG["lunges"] = updown(P(pin=("toeF", 100, GROUND), ftF=90),
-                       P(pin=("toeF", 100, GROUND), **LUNGE, uaN=10, uaF=-10), dur=2.6)
-FIG["rear_lunge"] = updown(STAND(), P(pin=FOOT, **LUNGE, uaN=10, uaF=-10), dur=2.6)
+                       P(pin=("toeF", 100, GROUND), **LUNGE, uaN=10, faN=16, uaF=-10, faF=-4), dur=2.6)
+FIG["rear_lunge"] = updown(STAND(), P(pin=FOOT, **LUNGE, uaN=10, faN=16, uaF=-10, faF=-4), dur=2.6)
 FIG["turn_lunge"] = seq(3.2, STAND(), P(pin=FOOT, **LUNGE, uaN=90, faN=90, uaF=-90, faF=-90),
                         P(pin=FOOT, **LUNGE, uaN=-80, faN=-80, uaF=80, faF=80), STAND(), times=[0, 0.35, 0.65, 1])
-FIG["sl_deadlift"] = updown(STAND(), STAND(t=95, thF=-95, shF=-95, ftF=-170, uaN=-5, faN=-5, uaF=-5, faF=-5), dur=3.0)
-FIG["power_jump"] = seq(2.4, STAND(), SQUAT(0.8, uaN=-50, faN=-50, uaF=-50, faF=-50),
-                        STAND(uaN=150, faN=150, uaF=165, faF=165, ftN=20, ftF=20, pin=("toeN", 132, GROUND - 18)),
-                        SQUAT(0.8, uaN=-50, faN=-50, uaF=-50, faF=-50), STAND(), times=[0, 0.3, 0.5, 0.7, 1])
-STAG = dict(t=165, thN=70, shN=-15, thF=-10, shF=-60, ftF=30)
-STAG2 = dict(t=165, thF=70, shF=-15, thN=-10, shN=-60, ftN=30)
+FIG["sl_deadlift"] = updown(STAND(), STAND(t=95, thF=-95, shF=-95, ftF=-8, uaN=-5, faN=-5, uaF=-5, faF=-5), dur=3.0)
+PJ_LOAD = SQUAT(0.8, uaN=-45, faN=-45, uaF=-45, faF=-45)
+PJ_PUSH = STAND(uaN=95, faN=95, uaF=95, faF=95, ftN=35, ftF=35)            # afzet: op de tenen, armen naar voren
+PJ_AIR = STAND(uaN=150, faN=150, uaF=150, faF=150, ftN=25, ftF=25, pin=("toeN", 132, GROUND - 16))
+PJ_LAND = SQUAT(0.7, uaN=55, faN=55, uaF=55, faF=55)                        # landen: armen voor je
+FIG["power_jump"] = seq(2.6, STAND(), PJ_LOAD, PJ_PUSH, PJ_AIR, PJ_LAND, STAND(),
+                        times=[0, 0.3, 0.42, 0.52, 0.72, 1])
+STAG = dict(t=165, thN=70, shN=-15, thF=-10, shF=-60, ftF=30, faN=-30, faF=55)
+STAG2 = dict(t=165, thF=70, shF=-15, thN=-10, shN=-60, ftN=30, faN=55, faF=-30)
 FIG["staggered_jump"] = seq(2.6, P(pin=("toeF", 120, GROUND), **STAG, uaN=-40, uaF=40),
-                            P(pin=("toeF", 120, GROUND - 16), t=180, thN=20, shN=10, thF=-15, shF=-20, ftF=60, uaN=150, uaF=150, faN=150, faF=150),
+                            P(pin=("toeF", 120, GROUND - 16), t=180, thN=20, shN=10, thF=-15, shF=-20, ftF=60, uaN=110, uaF=110, faN=110, faF=110),
                             P(pin=("toeN", 120, GROUND), **STAG2, uaN=40, uaF=-40),
-                            P(pin=("toeN", 120, GROUND - 16), t=180, thF=20, shF=10, thN=-15, shN=-20, ftN=60, uaN=150, uaF=150, faN=150, faF=150),
+                            P(pin=("toeN", 120, GROUND - 16), t=180, thF=20, shF=10, thN=-15, shN=-20, ftN=60, uaN=110, uaF=110, faN=110, faF=110),
                             P(pin=("toeF", 120, GROUND), **STAG, uaN=-40, uaF=40), times=[0, 0.25, 0.5, 0.75, 1])
 FROG = dict(uaN=20, faN=20, uaF=20, faF=20)
 FIG["frog_jump"] = seq(2.8, SQUAT(1.1, **FROG, pin=("toeN", 105, GROUND)),
@@ -386,19 +394,20 @@ BR_UP = P(t=-70, thN=100, thF=100, shN=5, shF=5, ftN=90, ftF=90, uaN=95, faN=95,
           pin=("S", 125 - 38, GROUND - 5))
 BR_DOWN["pin"] = ("S", 125 - 38, GROUND - 5)
 FIG["bridge"] = updown(BR_DOWN, BR_UP, dur=2.6)
-FIG["sl_bridge"] = updown(dict(BR_DOWN, thF=150, shF=150), dict(BR_UP, thF=125, shF=125), dur=2.6)
+FIG["sl_bridge"] = updown(dict(BR_DOWN, thF=150, shF=150, ftF=-125), dict(BR_UP, thF=125, shF=125, ftF=-150), dur=2.6)
 
 # --- Core ------------------------------------------------------------------
 FIG["plank"] = seq(3.2, PLANK_ELBOW(), PLANK_ELBOW(t=101, solve=("elbowN", GROUND, BODY)), PLANK_ELBOW())
-FIG["side_bridge"] = seq(3.2, PLANK_ELBOW(uaF=170, faF=170, ftN=90, ftF=90),
-                         PLANK_ELBOW(uaF=175, faF=175, ftN=90, ftF=90, thN=-75, thF=-75), PLANK_ELBOW(uaF=170, faF=170, ftN=90, ftF=90))
+SB_FT = dict(ftN=-95, ftF=-95, scale={"ftN": 0.6, "ftF": 0.6})
+FIG["side_bridge"] = seq(3.2, PLANK_ELBOW(uaF=170, faF=170, **SB_FT),
+                         PLANK_ELBOW(uaF=175, faF=175, thN=-75, thF=-75, **SB_FT), PLANK_ELBOW(uaF=170, faF=170, **SB_FT))
 CL_N = PLANK_HIGH(thN=45, shN=-85, ftN=-20, pin=("toeF", 52, GROUND), solve=("handN", GROUND, ["t", "thF", "shF"]))
 CL_F = PLANK_HIGH(thF=45, shF=-85, ftF=-20, solve=("handN", GROUND, ["t", "thN", "shN"]))
 FIG["climbers"] = seq(0.9, CL_N, CL_F, CL_N)
 FIG["quadraplex"] = seq(3.0, ALL_FOURS(),
-                        ALL_FOURS(uaN=92, faN=92, thF=-88, shF=-88, ftF=-160, solve=("handF", GROUND, ["t"])),
+                        ALL_FOURS(uaN=92, faN=92, thF=-88, shF=-88, ftF=-2, solve=("handF", GROUND, ["t"])),
                         ALL_FOURS(),
-                        ALL_FOURS(uaF=92, faF=92, thN=-88, shN=-88, ftN=-160, pin=("kneeF", 100, GROUND)), ALL_FOURS(),
+                        ALL_FOURS(uaF=92, faF=92, thN=-88, shN=-88, ftN=-2, pin=("kneeF", 100, GROUND)), ALL_FOURS(),
                         times=[0, 0.25, 0.5, 0.75, 1])
 FIG["bent_leg_raise"] = updown(SUPINE(thN=115, thF=115, shN=60, shF=60, ftN=90, ftF=90, uaN=92, faN=94, uaF=92, faF=94),
                                SUPINE(thN=178, thF=178, shN=90, shF=90, uaN=92, faN=94, uaF=92, faF=94))
@@ -412,26 +421,28 @@ FIG["hollow_hold"] = seq(3.0, SUPINE(t=-105, thN=103, shN=103, thF=103, shF=103,
                          SUPINE(t=-105, thN=103, shN=103, thF=103, shF=103, uaN=-105, faN=-105, uaF=-105, faF=-105))
 FIG["v_up"] = updown(SUPINE(thN=92, shN=92, thF=92, shF=92, uaN=-92, faN=-92, uaF=-92, faF=-92),
                      SUPINE(t=-142, thN=142, shN=142, thF=142, shF=142, ftN=-120, ftF=-120, uaN=130, faN=130, uaF=130, faF=130))
-FIG["bicycle"] = seq(1.6, SUPINE(t=-110, thN=150, shN=60, thF=100, shF=100, uaN=-170, faN=40, uaF=-170, faF=40, nk=-20),
-                     SUPINE(t=-110, thF=150, shF=60, thN=100, shN=100, uaN=-170, faN=40, uaF=-170, faF=40, nk=-20),
-                     SUPINE(t=-110, thN=150, shN=60, thF=100, shF=100, uaN=-170, faN=40, uaF=-170, faF=40, nk=-20))
+BIKE_ARMS = dict(uaN=150, faN=-75, uaF=140, faF=-80, nk=-15)
+BIKE_N = SUPINE(t=-112, thN=150, shN=60, ftN=150, thF=100, shF=100, ftF=170, **BIKE_ARMS)
+BIKE_F = SUPINE(t=-112, thF=150, shF=60, ftF=150, thN=100, shN=100, ftN=170, **BIKE_ARMS)
+FIG["bicycle"] = seq(1.6, BIKE_N, BIKE_F, BIKE_N)
 FIG["body_twist"] = seq(2.6, SUPINE(thN=178, thF=178, shN=90, shF=90, **ARMS_FLOOR),
                         SUPINE(thN=140, thF=145, shN=65, shF=70, **ARMS_FLOOR),
                         SUPINE(thN=178, thF=178, shN=90, shF=90, **ARMS_FLOOR),
                         SUPINE(thN=145, thF=140, shN=110, shF=105, **ARMS_FLOOR),
                         SUPINE(thN=178, thF=178, shN=90, shF=90, **ARMS_FLOOR), times=[0, 0.25, 0.5, 0.75, 1])
 FIG["tuck_twist"] = updown(SUPINE(t=-140, thN=100, shN=100, thF=100, shF=100, uaN=-25, faN=-10, uaF=-25, faF=-10),
-                           SUPINE(t=-140, thN=155, shN=55, thF=155, shF=55, uaN=-25, faN=-10, uaF=-25, faF=-10), dur=2.2)
+                           SUPINE(t=-140, thN=155, shN=55, thF=155, shF=55, ftN=145, ftF=145, uaN=-25, faN=-10, uaF=-25, faF=-10), dur=2.2)
 
 # --- Rug ---------------------------------------------------------------------
-FIG["superman"] = updown(PRONE_FLAT(), PRONE_FLAT(t=97, uaN=102, faN=102, uaF=102, faF=102, thN=-98, shN=-98, thF=-98, shF=-98))
+FIG["superman"] = updown(PRONE_FLAT(), PRONE_FLAT(t=97, uaN=102, faN=102, uaF=102, faF=102, thN=-98, shN=-98, thF=-98, shF=-98,
+                                                 ftN=-104, ftF=-104))
 ROW_A = PRONE_FLAT(t=94, uaN=100, faN=100, uaF=100, faF=100)
-ROW_M = PRONE_FLAT(t=96, uaN=170, faN=125, uaF=170, faF=125)  # ellebogen eerst omhoog, niet door de vloer
-ROW_B = PRONE_FLAT(t=97, uaN=-112, faN=112, uaF=-112, faF=112)
+ROW_M = PRONE_FLAT(t=96, uaN=150, faN=175, uaF=150, faF=175)  # armen eerst omhoog, niet door de vloer
+ROW_B = PRONE_FLAT(t=98, uaN=-150, faN=-60, uaF=-150, faF=-60)  # ellebogen achter, handen bij de ribben
 FIG["prone_row"] = seq(2.6, ROW_A, ROW_M, ROW_B, ROW_B, ROW_M, ROW_A, ROW_A, times=[0, 0.2, 0.4, 0.5, 0.7, 0.9, 1])
-FIG["swimmer"] = seq(1.4, PRONE_FLAT(t=95, uaN=105, faN=105, uaF=92, faF=92, thF=-100, shF=-100, thN=-90, shN=-90),
-                     PRONE_FLAT(t=95, uaF=105, faF=105, uaN=92, faN=92, thN=-100, shN=-100, thF=-90, shF=-90),
-                     PRONE_FLAT(t=95, uaN=105, faN=105, uaF=92, faF=92, thF=-100, shF=-100, thN=-90, shN=-90))
+SW_N = PRONE_FLAT(t=95, uaN=105, faN=105, uaF=92, faF=92, thF=-100, shF=-100, ftF=-106, thN=-90, shN=-90)
+SW_F = PRONE_FLAT(t=95, uaF=105, faF=105, uaN=92, faN=92, thN=-100, shN=-100, ftN=-106, thF=-90, shF=-90)
+FIG["swimmer"] = seq(1.4, SW_N, SW_F, SW_N)
 def TOP(**kw):
     """Bovenaanzicht van iemand op de buik, hoofd rechts; 'nabij' = bovenkant van het beeld."""
     p = P(t=90, thN=-96, shN=-96, thF=-84, shF=-84, ftN=-96, ftF=-84, uaN=-96, faN=-96, uaF=-84, faF=-84,
@@ -454,13 +465,14 @@ FIG["snow_angel"]["view"] = "top"
 
 # --- Conditie ---------------------------------------------------------------
 FRONT_STAND = dict(ftN=90, ftF=-90)
-FIG["jumping_jacks"] = seq(1.2, STAND(**FRONT_STAND, uaN=10, faN=10, uaF=-10, faF=-10, pin=("toeN", 132, GROUND)),
-                           P(**FRONT_STAND, thN=20, shN=20, thF=-20, shF=-20, uaN=165, faN=165, uaF=-165, faF=-165, pin=("toeN", 146, GROUND)),
-                           STAND(**FRONT_STAND, uaN=10, faN=10, uaF=-10, faF=-10, pin=("toeN", 132, GROUND)))
+def JACK(spread, arm, lift):
+    return P(**FRONT_STAND, thN=spread, shN=spread, thF=-spread, shF=-spread, uaN=arm, faN=arm, uaF=-arm, faF=-arm,
+             pin=("toeN", 132 + spread * 0.7, GROUND - lift))
+FIG["jumping_jacks"] = seq(1.4, JACK(2, 10, 0), JACK(11, 90, 9), JACK(20, 165, 0), JACK(11, 90, 9), JACK(2, 10, 0),
+                           times=[0, 0.25, 0.5, 0.75, 1])
 FIG["jumping_jacks"]["view"] = "front"
-FIG["half_jacks"] = seq(1.2, STAND(**FRONT_STAND, uaN=10, faN=10, uaF=-10, faF=-10, pin=("toeN", 132, GROUND)),
-                        P(**FRONT_STAND, thN=18, shN=18, thF=-18, shF=-18, uaN=90, faN=90, uaF=-90, faF=-90, pin=("toeN", 144, GROUND)),
-                        STAND(**FRONT_STAND, uaN=10, faN=10, uaF=-10, faF=-10, pin=("toeN", 132, GROUND)))
+FIG["half_jacks"] = seq(1.4, JACK(2, 10, 0), JACK(10, 50, 8), JACK(18, 90, 0), JACK(10, 50, 8), JACK(2, 10, 0),
+                        times=[0, 0.25, 0.5, 0.75, 1])
 FIG["half_jacks"]["view"] = "front"
 HK_N = STAND(thN=95, shN=0, ftN=60, uaN=-40, faN=40, uaF=40, faF=110, pin=("toeF", 132, GROUND))
 HK_F = STAND(thF=95, shF=0, ftF=60, uaF=-40, faF=40, uaN=40, faN=110, pin=("toeN", 132, GROUND))
@@ -504,14 +516,20 @@ FIG["eight_count"] = seq(4.0, STAND(pin=("toeN", 140, GROUND)), CROUCH_HANDS,
                          PLANK_HIGH(pin=("handN", 150, GROUND), solve=("toeN", GROUND, BODY)),
                          CROUCH_HANDS, STAND(pin=("toeN", 140, GROUND)),
                          times=[0, 0.14, 0.3, 0.45, 0.6, 0.8, 1])
-FIG["tuck_jump"] = seq(1.8, SQUAT(0.7, uaN=-40, faN=-40, uaF=-40, faF=-40),
-                       P(t=180, thN=120, thF=120, shN=10, shF=10, uaN=100, faN=60, uaF=100, faF=60, pin=("H", 132 - 10, 52)),
-                       SQUAT(0.7, uaN=-40, faN=-40, uaF=-40, faF=-40))
+TJ_LOAD = SQUAT(0.7, uaN=-40, faN=-40, uaF=-40, faF=-40)
+TJ_PUSH = STAND(uaN=95, faN=95, uaF=95, faF=95, ftN=35, ftF=35)
+_tj = place(dict(P(t=175, thN=115, thF=115, shN=5, shF=5, ftN=60, ftF=60, pin=("H", 0, 0))))
+_tj_low = max(_tj["toeN"][1], _tj["ankleN"][1])
+TJ_AIR = P(t=175, thN=115, thF=115, shN=5, shF=5, ftN=60, ftF=60, uaN=100, faN=105, uaF=100, faF=105,
+           pin=("H", 128, GROUND - 24 - _tj_low))                          # voeten ca. 24 boven de grond
+FIG["tuck_jump"] = seq(2.0, TJ_LOAD, TJ_PUSH, TJ_AIR, SQUAT(0.7, uaN=50, faN=50, uaF=50, faF=50), TJ_LOAD,
+                       times=[0, 0.25, 0.45, 0.7, 1])
 
 # --- Stabiliteit --------------------------------------------------------------
-SIDE = dict(t=-75, uaN=0, faN=90, uaF=0, faF=90, thN=90, thF=90, shN=90, shF=90, ftN=170, ftF=170)
+SIDE = dict(t=-75, uaN=105, faN=105, uaF=0, faF=90, thN=90, thF=90, shN=90, shF=90, ftN=100, ftF=100,
+            scale={"ftN": 0.6, "ftF": 0.6})
 FIG["lateral_leg_raise"] = updown(P(**SIDE, pin=("elbowF", 90, GROUND)),
-                                  P(**dict(SIDE, thN=108, shN=108), pin=("elbowF", 90, GROUND)))
+                                  P(**dict(SIDE, thN=112, shN=112, ftN=122), pin=("elbowF", 90, GROUND)))
 FIG["leg_over"] = seq(3.0, SUPINE(**ARMS_FLOOR), SUPINE(thN=175, shN=175, ftN=-90, **ARMS_FLOOR),
                       SUPINE(thN=125, shN=125, **ARMS_FLOOR), SUPINE(thN=175, shN=175, ftN=-90, **ARMS_FLOOR),
                       SUPINE(**ARMS_FLOOR), times=[0, 0.25, 0.5, 0.75, 1])
