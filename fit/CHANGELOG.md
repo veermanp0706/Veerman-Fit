@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 – 9 december 2026
+- **Bovenrij tijdens de training:** onder elk streepje een klein figuurtje van die oefening (klaar: groen, bezig: in een kader, nog te doen: grijs).
+- **Aftelcirkel bij oefeningen op tijd,** met de tijd groot in het midden. Na 0 telt hij door in groen. De knop zegt "Set 1 klaar".
+- **Cijfers met vaste breedte** in het aftelgetal, de timer en de verstreken tijd: niets verspringt meer.
+- **Speed skaters opnieuw gemaakt:** zijwaarts springen, landen op een gebogen been, ander been kruist achter, armen zwaaien mee.
+- De tekst over de piepjes onder de rust is weg.
+
 ## 1.0.3 – 8 december 2026
 - **Sets direct zichtbaar** tijdens een oefening: een blokje per set, met een vinkje en je aantal (klaar), groen (bezig) of het doel (nog te doen). De knop noemt de set: "Set 2 klaar".
 - **Volgende oefening tijdens de rust:** een kleine bewegende versie van de animatie, met het aantal sets × herhalingen en welke set er komt.

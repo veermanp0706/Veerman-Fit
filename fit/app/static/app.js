@@ -14,6 +14,15 @@
   const nl = (n, d = 1) => n == null ? '–' : Number(n).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
   const signed = (n, d = 1) => n == null ? '' : (n > 0 ? '+' : n < 0 ? '−' : '±') + nl(Math.abs(n), d);
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  /** Cijfers met vaste breedte, zodat een aftellende tijd niet verspringt. */
+  const mono = (t) => String(t).split('').map((c) => `<span class="dg${/\d/.test(c) ? '' : ' sep'}">${c}</span>`).join('');
+  /** Idem in SVG: elk teken op een vaste plek rond middelpunt cx (adv = breedte van een cijfer). */
+  function svgMono(t, cx, adv) {
+    const w = (c) => (/\d/.test(c) ? adv : adv * 0.5);
+    const chars = String(t).split(''), total = chars.reduce((a, c) => a + w(c), 0);
+    let x = cx - total / 2;
+    return chars.map((c) => { const cxc = x + w(c) / 2; x += w(c); return `<tspan x="${cxc.toFixed(1)}">${c}</tspan>`; }).join('');
+  }
   const parseDay = (d) => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd); };
 
   async function api(path, body) {
@@ -651,17 +660,24 @@
   function topBar() {
     const n = flow.plan.exercises.length;
     const seg = flow.plan.exercises.map((_, k) => `<div class="${k <= flow.i ? 'on' : ''}"></div>`).join('');
-    return `<header class="row">
+    // onder elk streepje een stilstaand figuurtje van die oefening: klaar (groen, gedimd), bezig (kader), nog te doen (grijs)
+    const figs = flow.plan.exercises.map((e, k) => {
+      const st = k < flow.i ? 'done' : k === flow.i ? 'now' : 'todo';
+      const ink = st === 'done' ? ACCENT : st === 'now' ? '#F2F4FA' : '#A3A9BC';
+      return `<span class="tf ${st}" role="listitem" title="${esc(e.name)}">${Figures.render(e.key, { still: true, tight: true, aspect: 40 / 26, ink, accent: 'transparent', label: (st === 'now' ? 'Nu: ' : '') + e.name })}</span>`;
+    }).join('');
+    return `<header class="row" style="align-items:flex-start">
       <button class="icon-btn" id="quit" aria-label="Training stoppen">${ICON.close}</button>
-      <div style="flex:1"><div class="eyebrow" style="font-size:13px">Oefening ${Math.min(flow.i + 1, n)} van ${n} · <span id="elapsed">${mmss((Date.now() - flow.started) / 1000)}</span></div>
-        <div class="segments" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${seg}</div></div></header>`;
+      <div style="flex:1"><div class="eyebrow" style="font-size:13px">Oefening ${Math.min(flow.i + 1, n)} van ${n} · <span id="elapsed">${mono(mmss((Date.now() - flow.started) / 1000))}</span></div>
+        <div class="segments" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${seg}</div>
+        <div class="topfigs" role="list" aria-label="Oefeningen van vandaag" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${figs}</div></div></header>`;
   }
 
   function bindTop() {
     $('#quit').onclick = () => { if (confirm('Training stoppen? Je sets tot nu toe blijven bewaard.')) endFlow(); };
   }
 
-  function updateElapsed() { const el = $('#elapsed'); if (el) el.textContent = mmss((Date.now() - flow.started) / 1000); }
+  function updateElapsed() { const el = $('#elapsed'); if (el) el.innerHTML = mono(mmss((Date.now() - flow.started) / 1000)); }
 
   function renderWork() {
     stopTimers();
@@ -671,6 +687,7 @@
       ? `<video src="${esc(ex.video)}" autoplay muted loop playsinline aria-label="Video: ${esc(ex.name)}"></video>`
       : Figures.render(ex.key, { still: reduced, label: 'Animatie: ' + ex.name });
     const isTime = ex.kind === 'time';
+    const TC = (2 * Math.PI * 80).toFixed(2);
     let value = isTime ? 0 : (ex.previous && ex.previous[flow.s - 1]) || ex.target;
     value = Math.max(value, isTime ? 0 : ex.target);
     let running = false, t0 = 0;
@@ -691,11 +708,12 @@
         <p class="muted" style="font-size:15px;line-height:1.45;margin:8px 0 0">${esc(ex.tip)}</p>
       </div>
       <div class="sets" role="list" aria-label="${ex.sets} sets, set ${flow.s} is bezig">${setBlocks}</div>
-      <div class="figure">${media}</div>
+      <div class="figure${isTime ? ' short' : ''}">${media}</div>
       <section class="card" style="text-align:center;padding:20px">
         <div class="eyebrow" style="font-size:13px">${isTime ? `Tijd · doel ${ex.target} s` : `Herhalingen · doel ${ex.target}`}${ex.per_side ? ' per kant' : ''}</div>
         ${isTime
-          ? `<div class="num" id="val" style="font-size:96px;line-height:1;margin-top:8px">${mmss(ex.target)}</div>`
+          ? `<div class="tring" role="timer"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="80" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.1)" stroke-width="11"/><circle id="tarc" cx="90" cy="90" r="80" fill="none" stroke="${ACCENT}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${TC} ${TC}" stroke-dashoffset="0" transform="rotate(-90 90 90)"/></svg>
+              <div class="tring-in"><div class="num" id="val">${mono(mmss(ex.target))}</div><div class="small muted">van ${mmss(ex.target)}</div></div></div>`
           : `<div class="counter"><button id="dec" aria-label="Eén minder">${ICON.minus}</button><div class="num" id="val">${value}</div><button id="inc" aria-label="Eén meer">${ICON.plus}</button></div>`}
         <div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px;margin-top:14px">${chips}</div>
       </section>
@@ -718,14 +736,15 @@
       guard($('#main'), () => {
         if (!running) {
           running = true; t0 = Date.now();
-          $('#main').textContent = 'Klaar';
+          $('#main').textContent = `Set ${flow.s} klaar`;
           clearInterval(flow.tick);
           const cd = countdown();
           flow.tick = setInterval(() => {
             updateElapsed();
             const el = (Date.now() - t0) / 1000, left = ex.target - el;
-            $('#val').textContent = left > 0 ? mmss(Math.ceil(left)) : '+' + Math.floor(-left);
+            $('#val').innerHTML = mono(left > 0 ? mmss(Math.ceil(left)) : '+' + Math.floor(-left) + ' s');
             $('#val').style.color = left > 0 ? '' : ACCENT;
+            $('#tarc').setAttribute('stroke-dashoffset', left > 0 ? (TC * (1 - left / ex.target)).toFixed(2) : 0);
             cd(left);
           }, 100);
           return new Promise((r) => setTimeout(r, 1000)); // niet per ongeluk meteen 'Klaar'
@@ -767,7 +786,7 @@
         <svg width="260" height="260" viewBox="0 0 270 270" style="margin-top:14px" role="timer" aria-live="off">
           <circle cx="135" cy="135" r="118" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.1)" stroke-width="14"/>
           <circle id="arc" cx="135" cy="135" r="118" fill="none" stroke="${ACCENT}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C} ${C}" transform="rotate(-90 135 135)"/>
-          <text id="left" x="135" y="160" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="96" font-weight="800" fill="#F2F4FA">${mmss(total)}</text>
+          <text id="left" y="160" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="96" font-weight="800" fill="#F2F4FA">${svgMono(mmss(total), 135, 50)}</text>
           <text x="135" y="192" text-anchor="middle" font-family="Barlow, sans-serif" font-size="14" fill="#A3A9BC" id="of">van ${mmss(total)}</text>
         </svg>
         <div class="row" style="margin-top:16px;gap:10px">
@@ -784,7 +803,6 @@
       </section>
       <div class="flow-bottom">
         <button class="btn big ghost" id="skiprest">Rust overslaan</button>
-        <div class="small muted" style="padding:10px">Piepjes vanaf 5 seconden, een lange piep bij 0</div>
       </div>`;
     bindTop();
     const arc = $('#arc');
@@ -800,7 +818,7 @@
     const tick = () => {
       updateElapsed();
       const left = Math.max(0, (end - Date.now()) / 1000);
-      $('#left').textContent = mmss(Math.ceil(left));
+      $('#left').innerHTML = svgMono(mmss(Math.ceil(left)), 135, 50);
       cd(left);
       if (left <= 0 && !over) { over = true; renderWork(); }
     };

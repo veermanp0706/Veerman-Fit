@@ -35,7 +35,7 @@
     if (f.view !== 'top') {
       svg += `<line x1="${bx + 8}" y1="122" x2="${bx + bw - 8}" y2="122" stroke="rgba(255,255,255,0.18)" stroke-width="2" stroke-linecap="round"/>`;
       svg += `<ellipse cx="${cx}" cy="123" rx="${bw * 0.32}" ry="3" fill="${o.accent}" opacity="0.16"/>`;
-    } else {
+    } else if (!o.tight) {
       svg += `<rect x="${bx + 14}" y="${by + 10}" width="${bw - 28}" height="${bh - 20}" rx="14" fill="${o.accent}" opacity="0.06"/>`;
       svg += `<text x="${bx + 24}" y="${by + 26}" font-family="Barlow Condensed, sans-serif" font-size="11" font-weight="700" letter-spacing="1.5" fill="${o.ink}" opacity="0.5">VAN BOVEN GEZIEN</text>`;
     }

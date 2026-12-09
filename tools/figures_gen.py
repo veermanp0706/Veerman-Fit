@@ -488,9 +488,20 @@ FIG["half_squat_laterals"] = seq(2.0, P(**HSQ_WIDE, pin=("toeF", 84, GROUND)),
                                  P(**HSQ_NARROW, pin=("toeF", 112, GROUND)),
                                  P(**HSQ_WIDE, pin=("toeF", 84, GROUND)), times=[0, 0.25, 0.5, 0.75, 1])
 FIG["half_squat_laterals"]["view"] = "front"
-FIG["speed_skaters"] = seq(1.6, P(t=160, thN=60, shN=-10, thF=-20, shF=-80, ftF=-140, ftN=90, uaN=-30, faN=-30, uaF=70, faF=70, pin=("toeN", 118, GROUND)),
-                           P(t=200, thF=-60, shF=10, thN=20, shN=80, ftN=140, ftF=-90, uaF=30, faF=30, uaN=-70, faN=-70, pin=("toeF", 170, GROUND)),
-                           P(t=160, thN=60, shN=-10, thF=-20, shF=-80, ftF=-140, ftN=90, uaN=-30, faN=-30, uaF=70, faF=70, pin=("toeN", 118, GROUND)))
+# speed skaters (vooraanzicht): zijwaarts springen van been naar been. Landen op een gebogen been
+# (verkort, want de knie buigt naar je toe), het andere been kruist schuin achter, bovenlijf leunt over
+# het landingsbeen, armen zwaaien tegengesteld. Tussendoor een korte zweeffase.
+SK_SC = {"thN": 0.72, "shN": 0.8, "thF": 0.72, "shF": 0.8, "ftN": 0.5, "ftF": 0.5}
+def SK_LAND(side):
+    if side == "N":   # landen op het rechterbeen (rechts in beeld)
+        return P(t=158, thN=18, shN=-8, thF=-36, shF=-54, ftN=90, ftF=-90, uaN=105, faN=120, uaF=25, faF=45,
+                 scale=dict(SK_SC, thF=0.95, shF=0.95), pin=("toeN", 166, GROUND))
+    return P(t=202, thF=-18, shF=8, thN=36, shN=54, ftN=90, ftF=-90, uaF=-105, faF=-120, uaN=-25, faN=-45,
+             scale=dict(SK_SC, thN=0.95, shN=0.95), pin=("toeF", 98, GROUND))
+_sk = place(P(t=180, thN=16, shN=8, thF=-16, shF=-8, ftN=90, ftF=-90, scale=SK_SC, pin=("H", 0, 0)))
+SK_AIR = P(t=180, thN=16, shN=8, thF=-16, shF=-8, ftN=90, ftF=-90, uaN=40, faN=50, uaF=-40, faF=-50, scale=SK_SC,
+           pin=("H", 132, GROUND - 9 - max(_sk["ankleN"][1], _sk["ankleF"][1])))
+FIG["speed_skaters"] = seq(1.8, SK_LAND("N"), SK_AIR, SK_LAND("F"), SK_AIR, SK_LAND("N"), times=[0, 0.25, 0.5, 0.75, 1])
 FIG["speed_skaters"]["view"] = "front"
 CRAB = dict(t=-75, uaN=-15, faN=-15, uaF=-15, faF=-15, thN=75, thF=75, shN=5, shF=5, ftN=90, ftF=90)
 FIG["crab_walk"] = seq(1.6, P(**CRAB, pin=("handN", 80, GROUND)),
