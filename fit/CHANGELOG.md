@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.6 – 10 december 2026
+- Naam in de add-on-winkel is nu **Veerman Fit**, met een beschrijving die past bij de app: dagelijkse training met je gewicht erbij.
+
 ## 1.0.5 – 10 december 2026
 - **Spiergroepen wisselen elkaar af:** dezelfde groep komt nooit meer twee keer direct na elkaar.
   - *Bovenlijf:* duwen, rug, duwen, rug, core, stabiliteit.

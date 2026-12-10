@@ -1,7 +1,7 @@
-name: Fit
-version: "1.0.5"
+name: Veerman Fit
+version: "1.0.6"
 slug: veerman_fit
-description: Dagelijkse training zonder apparatuur, streak en voortgang met Apple Gezondheid
+description: Dagelijkse training van 12–15 minuten zonder apparatuur, met je gewicht erbij
 url: https://github.com/veermanp0706/veerman-fit
 arch:
   - aarch64
