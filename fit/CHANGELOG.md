@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5 – 10 december 2026
+- **Spiergroepen wisselen elkaar af:** dezelfde groep komt nooit meer twee keer direct na elkaar.
+  - *Bovenlijf:* duwen, rug, duwen, rug, core, stabiliteit.
+  - *Benen:* squat, hinge, core, lunge, sprong, stabiliteit.
+  - *Core en conditie:* core, cardio, core, rug, core, cardio.
+- Een training die al voor vandaag klaarstaat, blijft zoals hij is.
+
 ## 1.0.4 – 9 december 2026
 - **Bovenrij tijdens de training:** onder elk streepje een klein figuurtje van die oefening (klaar: groen, bezig: in een kader, nog te doen: grijs).
 - **Aftelcirkel bij oefeningen op tijd,** met de tijd groot in het midden. Na 0 telt hij door in groen. De knop zegt "Set 1 klaar".

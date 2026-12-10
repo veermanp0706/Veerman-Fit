@@ -99,11 +99,12 @@ GROUPS = {"push": "Duwen", "legs": "Benen", "core": "Core", "back": "Rug", "card
 
 # Drie-daagse cyclus (vanaf 0.5.0): elke spiergroep 2-3× per week met minstens 48 uur rust,
 # duwen en rug ongeveer 1 op 1. Een slot is een groep of "groep:patroon".
+# volgorde wisselt spiergroepen af: dezelfde groep komt nooit twee keer achter elkaar
 DAY_TYPES = {
-    "U": {"name": "Bovenlijf", "slots": ["push", "push", "back", "back", "core", "stability"], "anchor": "pushups"},
-    "L": {"name": "Benen", "slots": ["legs:squat", "legs:lunge", "legs:hinge", "legs:power", "core", "stability"],
+    "U": {"name": "Bovenlijf", "slots": ["push", "back", "push", "back", "core", "stability"], "anchor": "pushups"},
+    "L": {"name": "Benen", "slots": ["legs:squat", "legs:hinge", "core", "legs:lunge", "legs:power", "stability"],
           "anchor": "squats"},
-    "K": {"name": "Core en conditie", "slots": ["core", "core", "core", "cardio", "cardio", "back"], "anchor": "plank"},
+    "K": {"name": "Core en conditie", "slots": ["core", "cardio", "core", "back", "core", "cardio"], "anchor": "plank"},
     # oude dagtypes, alleen om eerdere trainingen te kunnen tonen
     "A": {"name": "Duwen en core", "slots": [], "anchor": None},
     "B": {"name": "Benen en conditie", "slots": [], "anchor": None},
