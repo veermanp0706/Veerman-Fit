@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.7 – 22 december 2026
+- **Oefeningen beter op je niveau:**
+  - Elk niveau kiest vooral oefeningen op of net boven dat niveau.
+  - Een makkelijkere oefening krijgt meer herhalingen, een zwaardere iets minder.
+  - Vanaf niveau 3 komt er een extra core- of rugoefening in plaats van de lichte stabiliteitsoefening.
+- **Doel groeit met je mee:** haalde je vorige keer het doel in alle sets, dan ligt het nu ongeveer 10% hoger (minstens 1 herhaling of 5 s). Haalde je het niet, dan blijft het doel gelijk.
+- **Metingen: één regel per weging** (gewicht en vet samen), de laatste 6, met "Toon 6 oudere wegingen".
+- **Alleen echt nieuwe metingen:** dezelfde waarde die de sensor opnieuw doorgeeft (bijvoorbeeld na een herstart) wordt niet meer opgeslagen. Bestaande dubbele metingen worden eenmalig opgeruimd.
+
 ## 1.0.6 – 10 december 2026
 - Naam in de add-on-winkel is nu **Veerman Fit**, met een beschrijving die past bij de app: dagelijkse training met je gewicht erbij.
 

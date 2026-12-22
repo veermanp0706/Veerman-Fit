@@ -524,10 +524,10 @@
 
       <div class="eyebrow" style="margin-top:10px">Metingen</div>
       <section class="card" style="padding:14px 18px">
-        <div class="between"><div class="small muted">Laatste 30 dagen. Verberg een foute meting; die telt dan niet meer mee.</div></div>
-        <div class="seg" role="group" aria-label="Soort meting" style="margin-top:10px;width:max-content">
-          <button data-mt="bodyfat" class="on">Vet</button><button data-mt="weight">Gewicht</button></div>
-        <div id="meas" class="list" style="margin-top:8px"><p class="small muted">Laden…</p></div>
+        <div class="small muted">Eén regel per weging, nieuwste bovenaan. Verberg een foute weging; die telt dan niet meer mee.</div>
+        <div id="meas" style="margin-top:8px"><p class="small muted">Laden…</p></div>
+        <button class="chip" id="meas-more" style="width:100%;height:44px;margin-top:6px;justify-content:center;display:none"></button>
+        <div class="small muted" id="meas-total" style="text-align:center;font-size:12px;margin-top:8px"></div>
       </section>
       <p class="small muted" style="text-align:center;font-size:12px">Fit ${esc(d.version)}</p>`;
 
@@ -546,37 +546,44 @@
     $('#sens-sync').onclick = async () => {
       try { const r = await api('api/sensoren/bijwerken', {}); toast(r.new ? `${r.new} nieuwe metingen` : 'Alles is al bijgewerkt'); renderSettings(); } catch (e) { toast(e.message); }
     };
-    view.querySelectorAll('[data-mt]').forEach((btn) => {
-      btn.onclick = () => {
-        view.querySelectorAll('[data-mt]').forEach((x) => x.classList.toggle('on', x === btn));
-        loadMeasurements(btn.dataset.mt);
-      };
-    });
-    loadMeasurements('bodyfat');
+    loadWeighings(6);
   }
 
-  async function loadMeasurements(type) {
+  const WD = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+  /** Metingen: één regel per weging (gewicht + vet), nieuwste eerst, per 6 meer. */
+  async function loadWeighings(limit) {
     const box = $('#meas');
     if (!box) return;
-    const unit = type === 'weight' ? ' kg' : ' %';
     let d;
-    try { d = await api(`api/metingen?type=${type}&dagen=30`); } catch (e) { box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
-    if (!d.metingen.length) { box.innerHTML = '<p class="small muted">Geen metingen in de laatste 30 dagen.</p>'; return; }
-    const label = { ok: '', afwijkend: '<span class="pill" style="background:rgba(255,170,60,.15);color:#FFB347">AFWIJKEND</span>', verborgen: '<span class="pill grey">VERBORGEN</span>' };
-    box.innerHTML = d.metingen.map((m, i) => `
-      <div class="item" style="align-items:center${m.status !== 'ok' ? ';opacity:.75' : ''}">
-        <span class="grow"><span class="num" style="font-size:20px${m.status === 'verborgen' ? ';text-decoration:line-through' : ''}">${nl(m.value)}${unit}</span>
-          <span class="small muted" style="display:block">${esc(m.tijd)} · ${m.source === 'sensor' ? 'sensor' : 'import'}</span></span>
-        ${label[m.status] || ''}
-        <button class="chip" data-mi="${i}" data-to="${m.status === 'ok' ? 'verborgen' : 'ok'}" style="height:32px;padding:0 12px">${m.status === 'ok' ? 'Verberg' : m.status === 'afwijkend' ? 'Goedkeuren' : 'Herstel'}</button>
-      </div>`).join('');
-    box.querySelectorAll('[data-mi]').forEach((b) => {
+    try { d = await api(`api/wegingen?offset=0&limit=${limit}`); } catch (e) { box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
+    if (!d.items.length) { box.innerHTML = '<p class="small muted">Nog geen metingen.</p>'; return; }
+    const val = (p, unit, color) => p ? `<span class="num" style="font-size:22px;color:${color}${p.status === 'verborgen' ? ';text-decoration:line-through' : ''}">${nl(p.value)} <span class="muted" style="font-size:12px">${unit}</span></span>` : '';
+    box.innerHTML = d.items.map((m, i) => {
+      const day = parseDay(m.day), off = m.status === 'afwijkend';
+      const tag = off ? '<span class="pill" style="background:rgba(255,170,60,.15);color:#FFB347">AFWIJKEND</span>' : m.status === 'verborgen' ? '<span class="pill grey">VERBORGEN</span>' : '';
+      const to = m.status === 'ok' ? 'verborgen' : 'ok';
+      const label = m.status === 'ok' ? 'Verberg' : off ? 'Goedkeuren' : 'Herstel';
+      return `<div class="weigh${m.status === 'verborgen' ? ' hidden' : ''}">
+        <div class="weigh-when"><div style="font-size:14px;font-weight:600">${WD[day.getDay()]} ${day.getDate()} ${MONTHS[day.getMonth()]}</div><div class="small muted" style="font-size:12px">${m.time}</div></div>
+        <div class="weigh-vals">${val(m.weight, 'KG', off ? '#FFB347' : ACCENT)}${val(m.bodyfat, '%', VIOLET)}${tag}</div>
+        <button class="chip" data-wi="${i}" data-to="${to}" style="height:34px;padding:0 12px">${label}</button></div>`;
+    }).join('');
+    box.querySelectorAll('[data-wi]').forEach((b) => {
       b.onclick = async () => {
-        const m = d.metingen[+b.dataset.mi];
-        try { await api('api/metingen/status', { type, ts: m.ts, value: m.value, status: b.dataset.to }); loadMeasurements(type); toast('Bijgewerkt'); }
-        catch (e) { toast(e.message); }
+        const m = d.items[+b.dataset.wi];
+        try {
+          for (const [type, p] of [['weight', m.weight], ['bodyfat', m.bodyfat]]) {
+            if (p) await api('api/metingen/status', { type, ts: p.ts, value: p.value, status: b.dataset.to });
+          }
+          loadWeighings(limit); toast('Bijgewerkt');
+        } catch (e) { toast(e.message); }
       };
     });
+    const more = $('#meas-more'), left = d.total - d.items.length;
+    more.style.display = left > 0 ? '' : 'none';
+    more.textContent = `Toon ${Math.min(6, left)} oudere ${Math.min(6, left) === 1 ? 'weging' : 'wegingen'}`;
+    more.onclick = () => loadWeighings(limit + 6);
+    $('#meas-total').textContent = d.first_day ? `${d.total} ${d.total === 1 ? 'weging' : 'wegingen'} sinds ${shortDate(d.first_day)} ${d.first_day.slice(0, 4)}` : '';
   }
 
   // ---------- training-flow ----------

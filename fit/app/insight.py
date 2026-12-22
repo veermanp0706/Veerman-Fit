@@ -72,3 +72,42 @@ def raw_measurements(store, kind, days=14):
     return {"type": kind, "metingen": rows,
             "per_dag": {d: {"aantal": len(v), "gemiddelde": round(sum(v) / len(v), 2), "min": min(v), "max": max(v)}
                         for d, v in per_day.items()}}
+
+
+def weighings(store, offset=0, limit=6):
+    """Eén regel per weging: gewicht met het vetpercentage dat binnen 2 uur is gemeten. Nieuwste eerst."""
+    rows = store.query("SELECT type, ts, day, value, source, status FROM measurements WHERE type IN ('weight', 'bodyfat') "
+                       "ORDER BY ts DESC, rowid DESC")
+    w = [r for r in rows if r["type"] == "weight"]
+    f = [r for r in rows if r["type"] == "bodyfat"]
+    t = lambda r: dt.datetime.fromisoformat(r["ts"])
+    used, out = set(), []
+    for r in w:
+        best = None
+        for i, x in enumerate(f):
+            if i in used:
+                continue
+            gap = abs((t(x) - t(r)).total_seconds())
+            if gap <= 7200 and (best is None or gap < best[0]):
+                best = (gap, i)
+        fat = None
+        if best:
+            used.add(best[1])
+            fat = f[best[1]]
+        out.append((r, fat))
+    out += [(None, x) for i, x in enumerate(f) if i not in used]
+    out.sort(key=lambda p: (p[0] or p[1])["ts"], reverse=True)
+
+    def part(r):
+        return None if not r else {"ts": r["ts"], "value": round(r["value"], 1), "status": r["status"], "source": r["source"]}
+
+    items = []
+    for wr, fr in out[offset:offset + limit]:
+        first = wr or fr
+        local = t(first).astimezone()
+        sts = [x["status"] for x in (wr, fr) if x]
+        status = "verborgen" if all(s == "verborgen" for s in sts) else "afwijkend" if "afwijkend" in sts else "ok"
+        items.append({"day": first["day"], "time": local.strftime("%H:%M"), "weight": part(wr), "bodyfat": part(fr),
+                      "status": status})
+    first_day = min((r["day"] for r in rows), default=None)
+    return {"items": items, "total": len(out), "offset": offset, "first_day": first_day}

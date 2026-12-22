@@ -94,15 +94,15 @@ class Training:
             plan = None
         if plan and not started and bool(plan.get("quiet")) != quiet:
             if quiet:   # alleen de springoefeningen vervangen, de rest blijft
-                plan = dict(program.make_quiet(plan, self.level(), self._recent_keys(), rest_s=self.rest()),
+                plan = dict(self._personalize(program.make_quiet(plan, self.level(), self._recent_keys(), rest_s=self.rest())),
                             level=plan.get("level"), rest=plan.get("rest"))
                 self.s.set(self._plan_key(), plan)
             else:
                 plan = None
         if not plan:
             day = self.day_type()
-            plan = program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day),
-                                    rest_s=self.rest(), quiet=quiet)
+            plan = self._personalize(program.generate(self.level(), day, self._recent_keys(), self._anchor_due(day),
+                                                      rest_s=self.rest(), quiet=quiet))
             plan["level"] = self.level()
             plan["rest"] = self.rest()
             self.s.set(self._plan_key(), plan)
@@ -128,8 +128,8 @@ class Training:
         index = int(index)
         if not 0 <= index < len(plan["exercises"]):
             raise ValueError("ongeldige oefening")
-        plan = program.swap(plan, index, self.level(), self._recent_keys(), rest_s=self.rest(), key=key,
-                            quiet=bool(plan.get("quiet")))
+        plan = self._personalize(program.swap(plan, index, self.level(), self._recent_keys(), rest_s=self.rest(), key=key,
+                                              quiet=bool(plan.get("quiet"))))
         plan.pop("minutes", None)
         plan.pop("rest_s", None)
         self.s.set(self._plan_key(), plan)
@@ -144,6 +144,26 @@ class Training:
         return {"day": plan.get("day"), "day_name": plan.get("day_name"),
                 "exercises": [{k: e[k] for k in ("key", "sets", "target", "kind", "name", "group")}
                               for e in plan["exercises"]]}
+
+    def _previous_targets(self):
+        """Het doel per oefening in de laatste afgeronde training waarin die oefening zat."""
+        out = {}
+        for r in self.s.query("SELECT plan FROM sessions WHERE finished IS NOT NULL AND plan IS NOT NULL "
+                              "ORDER BY id DESC LIMIT 60"):
+            try:
+                for e in json.loads(r["plan"]).get("exercises", []):
+                    out.setdefault(e["key"], e.get("target"))
+            except (ValueError, TypeError):
+                continue
+        return out
+
+    def _personalize(self, plan):
+        """Past de doelen aan op wat je de vorige keer haalde, en daarna het aantal sets op de 12–15 minuten."""
+        prev_t, prev_v, level = self._previous_targets(), self._previous_values(), self.level()
+        for e in plan["exercises"]:
+            base = program.target(e["key"], level)
+            e["target"] = program.progress(e["kind"], base, prev_t.get(e["key"]), prev_v.get(e["key"]))
+        return program.fit_duration(plan, self.rest())
 
     def _previous_values(self):
         """Laatste vastgelegde waarden per oefening (over alle trainingen heen)."""

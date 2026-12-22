@@ -115,19 +115,49 @@ class SensorSync(threading.Thread):
             time.sleep(POLL_S)
 
     def _store(self, kind, unit, rows):
-        out = []
+        """Slaat alleen echt nieuwe metingen op: een andere waarde dan de vorige meting.
+        (De sensor geeft na een herstart of een nieuwe ronde vaak dezelfde weging opnieuw door, met een nieuwe tijd.)
+        Uitzondering: een gelijk vetpercentage telt wel als er rond dat moment een nieuw gewicht is gemeten."""
+        out, parsed = [], []
         for value, changed in rows:
             v = _num(value)
             if v is None or not changed:
                 continue
             when = health.parse_date(changed)
-            r = health.row(kind, when, health.normalize(kind, v, unit), "sensor")
-            # na een herstart van HA krijgt dezelfde meting een nieuwe tijd: zelfde dag + waarde = al bekend
-            if self.store.one("SELECT 1 FROM measurements WHERE type = ? AND day = ? AND ABS(value - ?) < 0.001",
-                              (kind, r[2], r[3])):
+            parsed.append(health.row(kind, when, health.normalize(kind, v, unit), "sensor"))
+        for r in sorted(parsed, key=lambda r: r[1]):
+            if self.store.one("SELECT 1 FROM measurements WHERE type = ? AND ts = ?", (kind, r[1])):
+                continue
+            prev = self.store.one("SELECT value FROM measurements WHERE type = ? AND ts < ? ORDER BY ts DESC, rowid DESC LIMIT 1",
+                                  (kind, r[1]))
+            prev_v = out[-1][3] if out else (prev["value"] if prev else None)
+            if prev_v is not None and abs(prev_v - r[3]) < 0.001 and not (kind == "bodyfat" and self._new_weight_near(r[1])):
                 continue
             out.append(r + (self._status(kind, r[3]), dt.datetime.now().replace(microsecond=0).isoformat()))
         return self.store.executemany(INSERT_STATUS, out) if out else 0
+
+    def _new_weight_near(self, ts, hours=2):
+        t = health.parse_date(ts)
+        lo = (t - dt.timedelta(hours=hours)).astimezone(dt.timezone.utc).isoformat()[:19]
+        hi = (t + dt.timedelta(hours=hours)).astimezone(dt.timezone.utc).isoformat()[:19]
+        return bool(self.store.one("SELECT 1 FROM measurements WHERE type = 'weight' AND substr(ts, 1, 19) BETWEEN ? AND ?",
+                                   (lo, hi)))
+
+    def cleanup_duplicates(self):
+        """Eenmalig: haalt sensormetingen weg die dezelfde waarde hebben als de meting ervoor (zelfde regel als hierboven)."""
+        removed = 0
+        with self.lock:
+            for kind in KINDS:
+                prev = None
+                for r in self.store.query("SELECT rowid AS id, ts, value, source FROM measurements WHERE type = ? "
+                                          "ORDER BY ts, rowid", (kind,)):
+                    dup = prev is not None and abs(prev - r["value"]) < 0.001
+                    if dup and r["source"] == "sensor" and not (kind == "bodyfat" and self._new_weight_near(r["ts"])):
+                        self.store.execute("DELETE FROM measurements WHERE rowid = ?", (r["id"],))
+                        removed += 1
+                        continue
+                    prev = r["value"]
+        return removed
 
     def _status(self, kind, value):
         """'afwijkend' als de waarde meer dan 25% afwijkt van het midden van de laatste 30 dagen."""

@@ -16,7 +16,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -40,6 +40,9 @@ class App:
         self.store = Store(os.path.join(DATA, db))
         self.training = Training(self.store)
         self.sensors = hasensors.SensorSync(self.store)
+        if not self.store.get("dedupe_v1"):   # eenmalig dubbele sensormetingen opruimen (1.0.7)
+            self.store.set("dedupe_v1", {"removed": self.sensors.cleanup_duplicates(),
+                                         "at": dt.datetime.now().replace(microsecond=0).isoformat()})
         if self.demo:
             import demo
             demo.seed(self.store)
@@ -116,6 +119,9 @@ class App:
             "version": VERSION,
             "demo": self.demo,
         }
+
+    def api_weighings(self, q):
+        return insight.weighings(self.store, int(q.get("offset", ["0"])[0]), int(q.get("limit", ["6"])[0]))
 
     def api_measurements(self, q):
         kind = q.get("type", ["bodyfat"])[0]
@@ -205,6 +211,7 @@ GET_ROUTES = {
     "/api/training": "api_training",
     "/api/instellingen": "api_settings",
     "/api/metingen": "api_measurements",
+    "/api/wegingen": "api_weighings",
     "/api/training/alternatieven": "api_alternatives",
 }
 POST_ROUTES = {

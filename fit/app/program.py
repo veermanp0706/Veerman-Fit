@@ -124,7 +124,8 @@ DRILLS = [
 MAX_LEVEL = 6
 LEVEL_FACTOR = {1: 0.6, 2: 0.8, 3: 1.0, 4: 1.2, 5: 1.4, 6: 1.6}
 LEVEL_SETS = {1: 2, 2: 2, 3: 3, 4: 3, 5: 3, 6: 4}
-DIFF_RANGE = {1: (1, 2), 2: (1, 3), 3: (2, 4), 4: (2, 4), 5: (3, 5), 6: (3, 5)}
+# moeilijkheid van de oefeningen per niveau: vooral op of net boven je niveau (makkelijker alleen als niets past)
+DIFF_RANGE = {1: (1, 2), 2: (2, 3), 3: (3, 4), 4: (3, 5), 5: (4, 5), 6: (4, 5)}
 SECONDS_PER_REP = {"burpees": 5, "eight_count": 7, "t_pushup": 5, "ytw": 6, "stepback_burpee": 6}
 LEGACY = {  # oude vaste niveaus (v0.1/0.2), alleen om oude trainingen te beoordelen
     1: {"pushups": (3, 8), "squats": (3, 12), "plank": (1, 20), "lunges": (2, 8), "burpees": (2, 4), "climbers": (1, 20)},
@@ -141,11 +142,29 @@ def clamp_level(level):
 
 
 def target(key, level):
+    """Doel op jouw niveau. Een oefening die makkelijker is dan je niveau krijgt ~20% meer per niveau verschil,
+    een zwaardere ~20% minder (tussen 0,6× en 1,8×)."""
     ex = EXERCISES[key]
-    raw = ex["base"] * LEVEL_FACTOR[clamp_level(level)]
+    level = clamp_level(level)
+    rel = min(1.8, max(0.6, 1 + 0.2 * (level - ex["level"])))
+    raw = ex["base"] * LEVEL_FACTOR[level] * rel
     if ex["kind"] == "time":
         return max(10, int(round(raw / 5.0)) * 5)
     return max(3, int(round(raw)))
+
+
+def progress(kind, base, prev_target, prev_values):
+    """Doel dat met je meegroeit: vorige keer alle sets gehaald → ~10% meer (minstens 1 herhaling of 5 s);
+    niet gehaald → hetzelfde doel als vorige keer. Nooit lager dan het doel van je niveau, nooit meer dan 2×."""
+    if not prev_target or not prev_values:
+        return base
+    if min(prev_values) >= prev_target:
+        step = 5 if kind == "time" else 1
+        new = max(prev_target * 1.1, prev_target + step)
+        new = int(-(-new // 5) * 5) if kind == "time" else int(-(-new // 1))
+    else:
+        new = prev_target
+    return int(min(max(base, new), base * 2))
 
 
 def item(key, level, sets=None):
@@ -185,6 +204,9 @@ def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=No
     level = clamp_level(level)
     spec = DAY_TYPES[day_type]
     chosen, slots = [], list(spec["slots"])
+    if level >= 3:   # stabiliteitsoefeningen zijn allemaal licht: vanaf niveau 3 een extra core (of rug na core)
+        slots = [("back" if i and slots[i - 1] == "core" else "core") if sl == "stability" else sl
+                 for i, sl in enumerate(slots)]
     if anchor_due and spec["anchor"]:
         a = EXERCISES[spec["anchor"]]
         for i, slot in enumerate(slots):
@@ -205,7 +227,7 @@ def generate(level, day_type, recent=(), anchor_due=False, drill_index=0, rng=No
 
 
 MIN_MINUTES, MAX_MINUTES = 12, 15
-PLAN_VERSION = 3
+PLAN_VERSION = 4
 
 
 def _ex_seconds(e):

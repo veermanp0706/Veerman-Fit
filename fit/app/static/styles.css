@@ -258,3 +258,12 @@ button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: tran
 .tring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .tring-in .num { font-size: 56px; line-height: 1; }
 .figure.short { max-height: 110px; }
+
+/* metingen: één regel per weging */
+.weigh { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.weigh:first-child { border-top: 0; }
+.weigh.hidden { opacity: .6; }
+.weigh-when { width: 72px; flex-shrink: 0; white-space: nowrap; }
+.weigh-vals { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.weigh-vals .num { font-size: 20px !important; white-space: nowrap; }
+.weigh .chip { padding: 0 10px !important; font-size: 13px; }
