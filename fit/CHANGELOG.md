@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 – 29 december 2026
+- **Trainingskalender** op het Training-tabblad (in plaats van "Laatste trainingen"): per maand je trainingsdagen, reeksen en geplande dagen, met maandtotalen. Tik op een dag voor de details en records van die training.
+- **Rangen:** van Rekruut tot Kolonel. Elke training telt, een testdag dubbel. Je rang staat bovenaan Vandaag; tik erop voor alle rangen.
+- **Records en mijlpalen:** na een training zie je nieuwe records per oefening, mijlpalen (trainingen, herhalingen, dagen op rij) en een bevordering.
+- **Testdag elke 4 weken:** max push-ups, plank en squats in 1 minuut, met vergelijking met de vorige keer. "Liever morgen" schuift hem een dag op.
+- **Maanduitdaging:** elke maand een ander doel (push-ups, squats, plank of burpees) dat met je meegroeit.
+- **Jaaroverzicht:** van 28 december tot en met 7 januari staat "Jouw jaar" op Vandaag.
+- **Doelgewicht:** stel het in bij Instellingen. Op Vandaag zie je hoeveel je nog te gaan hebt, wanneer je het ongeveer haalt en een stippellijn in de grafiek.
+
 ## 1.0.7 – 22 december 2026
 - **Oefeningen beter op je niveau:**
   - Elk niveau kiest vooral oefeningen op of net boven dat niveau.

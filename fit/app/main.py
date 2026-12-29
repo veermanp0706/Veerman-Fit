@@ -11,12 +11,13 @@ from urllib.parse import parse_qs, urlparse
 
 import hasensors
 import insight
+import progress
 import notify
 import program
 from storage import Store
 from training import Training
 
-VERSION = "1.0.7"
+VERSION = "1.1.0"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -40,6 +41,7 @@ class App:
         self.store = Store(os.path.join(DATA, db))
         self.training = Training(self.store)
         self.sensors = hasensors.SensorSync(self.store)
+        self.progress = progress.Progress(self.store, self.training)
         if not self.store.get("dedupe_v1"):   # eenmalig dubbele sensormetingen opruimen (1.0.7)
             self.store.set("dedupe_v1", {"removed": self.sensors.cleanup_duplicates(),
                                          "at": dt.datetime.now().replace(microsecond=0).isoformat()})
@@ -70,6 +72,10 @@ class App:
             "cycle": [{"type": k, "name": program.DAY_TYPES[k]["name"]} for k in program.ROTATION],
             "body": self._body(q.get("gewicht", ["3m"])[0]),
             "suggestion": t.suggestion(),
+            "rank": self.progress.rank(),
+            "challenge": self.progress.challenge(),
+            "test": self.progress.test_status(),
+            "year_card": self.progress.year_card(),
         }
 
     WEIGHT_PERIODS = {"3m": 91, "1j": 365, "5j": 1826}
@@ -90,6 +96,9 @@ class App:
                          "delta": round(line[-1][1] - line[0][1], 1) if len(line) > 1 else None,
                          "delta_prev": round(recent[1][1] - recent[0][1], 1) if len(recent) == 2 else None,
                          "prev_day": recent[0][0] if len(recent) == 2 else None}
+        if out.get("weight"):
+            allw = [[d, v] for d, v in insight._daily(self.store, "weight")]
+            out["goal"] = progress.weight_goal_info(self.store, allw, self.store.get("weight_goal"))
         return out
 
     def api_training(self, q):
@@ -116,6 +125,7 @@ class App:
             "sensor_options": cands,
             "sensor_status": self.store.get("sensor_status"),
             "ha_error": notify.check(),
+            "weight_goal": self.store.get("weight_goal"),
             "version": VERSION,
             "demo": self.demo,
         }
@@ -156,7 +166,24 @@ class App:
         return {"ok": True}
 
     def post_session_finish(self, body):
-        return self.training.finish(int(body["session_id"]))
+        sid = int(body["session_id"])
+        return dict(self.training.finish(sid), **self.progress.finish_extras(sid))
+
+    def api_calendar(self, q):
+        return self.progress.calendar(q.get("maand", [dt.date.today().strftime("%Y-%m")])[0])
+
+    def api_calendar_day(self, q):
+        return self.progress.day_detail(q["datum"][0])
+
+    def api_year(self, q):
+        year = int(q.get("jaar", [dt.date.today().year])[0])
+        return self.progress.year_review(year) or {"year": year, "trainings": 0}
+
+    def post_test(self, body):
+        return self.progress.save_test(body)
+
+    def post_test_later(self, body):
+        return self.progress.postpone_test()
 
     def post_level(self, body):
         if body.get("snooze"):
@@ -174,6 +201,13 @@ class App:
             if qb and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", qb):
                 raise ValueError("ongeldige tijd")
             self.store.set("quiet_before", qb)
+        if "weight_goal" in body:
+            g = str(body["weight_goal"] or "").replace(",", ".").strip()
+            if g:
+                g = round(float(g), 1)
+                if not 30 <= g <= 250:
+                    raise ValueError("doelgewicht tussen 30 en 250 kg")
+            self.store.set("weight_goal", g or None)
         if "reminder" in body:
             r = body["reminder"]
             cur = self.store.get("reminder", {"enabled": False, "time": "19:30", "device": ""})
@@ -213,6 +247,9 @@ GET_ROUTES = {
     "/api/metingen": "api_measurements",
     "/api/wegingen": "api_weighings",
     "/api/training/alternatieven": "api_alternatives",
+    "/api/kalender": "api_calendar",
+    "/api/kalender/dag": "api_calendar_day",
+    "/api/jaaroverzicht": "api_year",
 }
 POST_ROUTES = {
     "/api/training/start": "post_session_start",
@@ -225,6 +262,8 @@ POST_ROUTES = {
     "/api/instellingen": "post_settings",
     "/api/sensoren/bijwerken": "post_sensors_sync",
     "/api/meldingen/test": "post_notify_test",
+    "/api/test": "post_test",
+    "/api/test/later": "post_test_later",
 }
 
 

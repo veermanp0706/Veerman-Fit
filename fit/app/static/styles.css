@@ -267,3 +267,40 @@ button, a, label { touch-action: manipulation; -webkit-tap-highlight-color: tran
 .weigh-vals { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .weigh-vals .num { font-size: 20px !important; white-space: nowrap; }
 .weigh .chip { padding: 0 10px !important; font-size: 13px; }
+
+/* ---------- 1.1.0: rangen, kalender, uitdaging, testdag, jaaroverzicht ---------- */
+.rank-btn { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 8px; border-radius: 22px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: 700 14px var(--cond); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.rank-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.rbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin-top: 6px; overflow: hidden; }
+.rbar > div { height: 100%; background: var(--accent); border-radius: 3px; }
+.stat { background: var(--glass-2); border-radius: 14px; padding: 10px 8px; text-align: center; font-size: 12px; color: var(--muted); }
+.stat .num { font-size: 24px; color: var(--ink); line-height: 1.1; }
+.stat .num.accent { color: var(--accent); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; margin-top: 6px; }
+.cal-head span { text-align: center; font: 700 11px var(--cond); letter-spacing: .08em; color: var(--muted); }
+.cal-cell { all: unset; position: relative; display: flex; flex-direction: column; align-items: center; height: 52px; box-sizing: border-box; padding-top: 4px; }
+button.cal-cell { cursor: pointer; }
+button.cal-cell:focus-visible .cal-day { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cal-band { position: absolute; top: 4px; height: 34px; background: var(--accent-soft); z-index: 0; }
+.cal-day { position: relative; z-index: 1; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 600 15px var(--body); font-variant-numeric: tabular-nums; color: var(--muted); }
+.cal-day.done { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cal-day.today { border: 2px solid var(--accent); color: var(--ink); }
+.cal-day.plan { border: 1px dashed rgba(255,255,255,.28); }
+.cal-sub { font: 700 9px var(--cond); letter-spacing: .06em; color: var(--muted); margin-top: 2px; }
+.cal-legend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.lg.done { background: var(--accent); }
+.lg.band { width: 18px; border-radius: 6px; background: var(--accent-soft); }
+.lg.plan { border: 1px dashed rgba(255,255,255,.4); }
+.year-card { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; padding: 18px; border-radius: 24px; background: linear-gradient(135deg, #3B2FD9 0%, #1B2A05 120%); }
+.year-card .ico { width: 14px !important; height: 14px !important; vertical-align: -2px; }
+.test-card { border: 1px solid rgba(198,244,50,.35); }
+.promo { display: flex; gap: 14px; align-items: center; background: linear-gradient(135deg, rgba(198,244,50,.16), rgba(59,47,217,.25)); border: 1px solid rgba(198,244,50,.35); }
+.mbadge { width: 56px; height: 56px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--violet); color: #fff; font: 700 20px var(--cond); }
+.story { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 14px; padding: calc(14px + var(--safe-top)) 20px calc(20px + var(--safe-bottom)); max-width: 520px; margin: 0 auto; }
+.story-bars { display: grid; grid-auto-flow: column; gap: 4px; }
+.story-bars span { height: 3px; border-radius: 2px; background: rgba(255,255,255,.25); }
+.story-bars span.on { background: var(--ink); }
+.story-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+.icon-btn[disabled] { opacity: .35; cursor: default; }

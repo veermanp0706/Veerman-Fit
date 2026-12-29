@@ -7,6 +7,8 @@
   const view = $('#view');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DAYS = ['ZO', 'MA', 'DI', 'WO', 'DO', 'VR', 'ZA'];
+  const MONTHS_FULL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+  const DAYS_FULL = ['Zondag', 'Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag'];
   const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
   const ACCENT = '#C6F432', VIOLET = '#8E86FF';
 
@@ -50,6 +52,7 @@
     plus: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:24px;height:24px;stroke-width:2.4"><path d="M12 5v14M5 12h14"/></svg>',
     moon: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     jump: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke-width:2.6"><path d="M12 4v10M8 8l4-4 4 4M5 20h14"/></svg>',
+    chevL: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M15 5l-7 7 7 7"/></svg>',
     chev: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M9 5l7 7-7 7"/></svg>',
     fill: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>',
     list: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
@@ -153,7 +156,7 @@
       for (const l of sd.lines || []) {
         if (!l.pts.length) continue;
         const P = l.pts.map((p) => [X(parseDay(p[0]).getTime()), S.Y(p[1])]);
-        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        out += `<path d="${smoothPath(P)}" fill="none" stroke="${l.color || sd.color}" stroke-width="${l.width || 3}" stroke-opacity="${l.opacity || 1}" stroke-linecap="round" stroke-linejoin="round"${l.dash ? ` stroke-dasharray="${l.dash}"` : ''}/>`;
         if (l.dots) P.forEach(([x, y]) => { out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${l.dots}" fill="${l.color || sd.color}"/>`; });
       }
       return out;
@@ -255,7 +258,13 @@
         <button class="btn ${d.trained_today ? 'ghost' : ''}" id="start" style="margin-top:12px">${d.trained_today ? 'Gedaan ✓ · nog een training' : 'Start training'}</button>
       </section>`;
     // gewicht: één punt per meetdag, periode naar keuze
-    const w = d.body.weight, f = d.body.bodyfat;
+    const w = d.body.weight, f = d.body.bodyfat, goalW = d.body.goal;
+    let goalLine = '';
+    if (goalW) {
+      if (goalW.reached) goalLine = `<span class="accent" style="font-weight:600">Doel ${nl(goalW.goal)} kg gehaald!</span>`;
+      else { const e = goalW.eta ? parseDay(goalW.eta) : null;
+        goalLine = `Doel <b style="font-weight:600;color:var(--ink)">${nl(goalW.goal)} kg</b> · nog ${nl(goalW.left)} kg · ${e ? `verwacht rond <span class="accent" style="font-weight:600">${e.getDate()} ${MONTHS_FULL[e.getMonth()]}${e.getFullYear() !== new Date().getFullYear() ? ' ' + e.getFullYear() : ''}</span>` : 'nog niet te voorspellen'}`; }
+    }
     const per = WEIGHT_PERIODS.find((x) => x[0] === d.body.period) || WEIGHT_PERIODS[0];
     let measured = '';
     if (w) { const ts = new Date(w.ts); const dayIso = isoDay(ts);
@@ -265,7 +274,8 @@
       `<button type="button" data-wp="${k}" aria-pressed="${k === per[0]}" class="${k === per[0] ? 'on' : ''}">${label}</button>`).join('')}</div>`;
     const chart = w && w.line.length > 1 ? `<div style="margin-top:10px">${axisChart({ h: 150, ticks: 3,
         label: `Gewicht${f ? ' (kg, linker as) en vetpercentage (%, rechter as)' : ' in kg'} ${per[2]}, één punt per meting`,
-        left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.line, width: 1.5, dots: w.line.length <= 60 ? 3 : 0 }] },
+        left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.line, width: 1.5, dots: w.line.length <= 60 ? 3 : 0 },
+          ...(goalW && !goalW.reached ? [{ pts: [[w.line[0][0], goalW.goal], [w.line[w.line.length - 1][0], goalW.goal]], width: 1.2, dash: '4 4', opacity: 0.7 }] : [])] },
         ...(f && f.line.length > 1 ? { right: { unit: '%', color: VIOLET, lines: [{ pts: f.line, width: 1.5, dots: f.line.length <= 60 ? 3 : 0 }] } } : {}) })}</div>`
       : `<p class="small muted" style="margin:12px 0 0">Nog te weinig metingen ${per[2]} voor een grafiek.</p>`;
     const gewicht = !w ? `
@@ -278,10 +288,38 @@
           <div><div class="num violet" style="font-size:34px;line-height:1.1">${f ? nl(f.value) : '–'} <span class="muted" style="font-size:15px">%</span></div><div class="small" style="color:var(--ink)">${f ? 'vet' + (f.delta != null ? ` · ${signed(f.delta)} %-punt` : '') : ''}</div></div>
         </div>
         ${prevLine ? `<div class="small muted" style="margin-top:6px;font-size:12px">${prevLine}</div>` : ''}
+        ${goalLine ? `<div class="small muted goal-line" style="margin-top:8px">${goalLine}</div>` : ''}
         ${seg}${chart}
       </section>`;
-    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag')}${training}${gewicht}`;
-    $('#start').onclick = startWorkout;
+    const rk = d.rank;
+    const rankBtn = `<button class="rank-btn" id="rank" aria-label="Rang: ${esc(rk.name)}. Bekijk alle rangen">${insignia(rk.index, 22)}<span>${esc(rk.name)}</span></button>`;
+    const ts = d.test;
+    const testCard = ts.due ? `
+      <section class="card test-card">
+        ${cardHead('Testdag')}
+        <div class="num" style="font-size:30px;line-height:1.05;text-transform:uppercase;margin-top:6px">Hoe sterk ben je nu?</div>
+        <p class="small muted" style="margin:6px 0 0">Elke 4 weken drie korte tests in plaats van je training. Ongeveer 8 minuten. Telt dubbel voor je rang.</p>
+        <div class="list" style="margin-top:8px">${ts.tests.map((t, i) => `<div class="item"><span class="num muted" style="width:20px">${i + 1}</span><span class="grow"><span style="display:block">${esc(t.name)}</span><span class="small muted">${esc(t.desc)}</span></span>
+          <span class="small muted">${t.last == null ? '' : 'vorige ' + (t.kind === 'time' ? mmss(t.last) : t.last)}</span></div>`).join('')}</div>
+        <button class="btn" id="test-go" style="margin-top:12px">Start testdag</button>
+        <button class="btn ghost" id="test-later" style="margin-top:8px">Liever morgen</button>
+      </section>` : '';
+    const c = d.challenge;
+    const chCard = `<section class="card">${cardHead(`Uitdaging ${c.month}`)}
+      <div class="row" style="gap:14px;margin-top:8px">${bigRing(c.done / c.target, c.reached ? ACCENT : c.on_track ? ACCENT : VIOLET, `<div class="num" style="font-size:18px">${Math.min(100, Math.round(c.done / c.target * 100))}%</div>`, 64)}
+        <div class="grow"><div class="num" style="font-size:22px;text-transform:uppercase;line-height:1.05">${nl(c.target, 0)} ${esc(c.label)}</div>
+        <div class="small muted" style="margin-top:4px">${nl(c.done, 0)} gedaan · ${c.reached ? '<span class="accent" style="font-weight:600">gehaald!</span>' : `nog ${nl(c.left, 0)} in ${c.days_left} ${c.days_left === 1 ? 'dag' : 'dagen'} · <span class="${c.on_track ? 'accent' : 'violet'}" style="font-weight:600">${c.on_track ? 'op schema' : 'achter op schema'}</span>`}</div></div></div></section>`;
+    const yc = d.year_card;
+    const yearCard = yc ? `<button class="card year-card" id="year" aria-label="Bekijk jouw ${yc.year}"><div class="eyebrow" style="color:var(--ink)">Jouw ${yc.year}</div>
+      <div class="num" style="font-size:28px;text-transform:uppercase;line-height:1.05;margin-top:4px">${yc.trainings} trainingen</div>
+      <div class="small" style="color:#E3E6EF;margin-top:4px">Bekijk je jaaroverzicht ${ICON.chev}</div></button>` : '';
+    view.innerHTML = `${tabHeader(`${DAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()].toUpperCase()}`, 'Vandaag', rankBtn)}${yearCard}${testCard || training}${chCard}${gewicht}`;
+    $('#rank').onclick = () => rankSheet(rk);
+    if (yc) $('#year').onclick = () => yearReview(yc.year);
+    if (ts.due) {
+      $('#test-go').onclick = () => startTest(ts);
+      $('#test-later').onclick = async () => { try { await api('api/test/later', {}); } catch (e) { toast(e.message); } renderToday(); };
+    } else $('#start').onclick = startWorkout;
     view.querySelectorAll('[data-wp]').forEach((b) => { b.onclick = () => {
       weightPeriod = b.dataset.wp;
       try { localStorage.setItem('fit.weightPeriod', weightPeriod); } catch (e) { /* geen opslag: alleen deze sessie */ }
@@ -337,6 +375,263 @@
   }
   const GROUP_NAMES = { push: 'Duwen', legs: 'Benen', core: 'Core', back: 'Rug', cardio: 'Conditie', stability: 'Stabiliteit' };
 
+  // ---------- rangen ----------
+  /** Rangteken: 0 rekruut (rondje), 1-3 strepen, 4 strepen + boog, 5+ sterren. */
+  function insignia(n, size = 30, color = ACCENT) {
+    let s = `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">`;
+    if (n === 0) s += `<circle cx="20" cy="20" r="6" fill="none" stroke="${color}" stroke-width="3"/>`;
+    else if (n <= 4) {
+      const k = Math.min(n, 3), top = 20 - (k - 1) * 4.5 - (n === 4 ? 3 : 0);
+      for (let i = 0; i < k; i++) { const y = top + i * 9; s += `<path d="M8 ${y} L20 ${y + 8} L32 ${y}" fill="none" stroke="${color}" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>`; }
+      if (n === 4) s += `<path d="M9 ${top + 27} Q20 ${top + 34} 31 ${top + 27}" fill="none" stroke="${color}" stroke-width="3.6" stroke-linecap="round"/>`;
+    } else {
+      const k = Math.min(n - 4, 4);
+      const pos = { 1: [[20, 20]], 2: [[13, 20], [27, 20]], 3: [[10, 24], [20, 14], [30, 24]], 4: [[12, 13], [28, 13], [12, 28], [28, 28]] }[k];
+      pos.forEach(([cx, cy]) => {
+        const pts = Array.from({ length: 10 }, (_, j) => { const r = j % 2 ? 3.6 : 8.5; return `${(cx + r * Math.sin(Math.PI * j / 5)).toFixed(1)},${(cy - r * Math.cos(Math.PI * j / 5)).toFixed(1)}`; }).join(' ');
+        s += `<polygon points="${pts}" fill="${color}"/>`;
+      });
+    }
+    return s + '</svg>';
+  }
+  function rankSheet(r) {
+    const rows = r.all.map((x, i) => {
+      const done = r.points >= x.need, cur = i === r.index, nxt = i === r.index + 1;
+      const bar = nxt ? `<div class="rbar"><div style="width:${Math.min(100, (r.points - r.all[r.index].need) / (x.need - r.all[r.index].need) * 100).toFixed(0)}%"></div></div>
+        <div class="small muted" style="font-size:12px;margin-top:4px">Nog ${x.need - r.points} ${x.need - r.points === 1 ? 'training' : 'trainingen'} · ${r.points} van ${x.need}</div>` : '';
+      return `<div class="rank-row" style="opacity:${done || nxt ? 1 : 0.55}">${insignia(i, 34, done ? ACCENT : '#A3A9BC')}
+        <div class="grow"><div class="num" style="font-size:19px;text-transform:uppercase">${x.name}</div>${bar}</div>
+        ${cur ? '<span class="pill">NU</span>' : `<span class="small muted">${x.need} trainingen</span>`}</div>`;
+    }).join('');
+    const sheet = openSheet(`<div class="between" style="align-items:flex-start"><div><div class="eyebrow">Jouw rang</div>
+        <div class="row" style="gap:10px;margin-top:4px">${insignia(r.index, 48)}<h2 id="sheet-title" class="h1" style="font-size:34px;margin:0">${r.name}</h2></div></div>
+        <button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>
+      <p class="small muted" style="margin:6px 0 8px">Elke voltooide training telt. Een testdag telt dubbel.</p>${rows}`);
+    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+  }
+
+  // ---------- jaaroverzicht ----------
+  async function yearReview(year) {
+    let d;
+    try { d = await api('api/jaaroverzicht?jaar=' + year); } catch (e) { toast(e.message); return; }
+    const big = (v, l, c = 'var(--ink)') => `<div><div class="num" style="font-size:76px;line-height:.95;color:${c}">${v}</div><div style="font-size:17px;color:#E3E6EF">${l}</div></div>`;
+    const hours = `${Math.floor(d.seconds / 3600)}:${String(Math.round(d.seconds % 3600 / 60)).padStart(2, '0')}`;
+    const fd = parseDay(d.first_day);
+    const since = fd.getMonth() === 0 && fd.getDate() <= 7 ? `in ${d.year}` : `sinds ${fd.getDate()} ${MONTHS_FULL[fd.getMonth()]}`;
+    const slides = [
+      { bg: 'linear-gradient(160deg,#1B2A05 0%,#07080F 60%)', html: big(nl(d.trainings, 0), `trainingen ${since}`, ACCENT) + big(nl(d.reps, 0), 'herhalingen') + big(hours, 'uur getraind') + `<div style="font-size:15px;color:#E3E6EF">Gemiddeld ${nl(d.per_week)} trainingen per week.</div>` },
+      { bg: 'linear-gradient(160deg,#16123F 0%,#07080F 60%)', html: big(d.longest, 'dagen: je langste reeks', ACCENT) + (d.favorite ? `<div><div class="num" style="font-size:44px;line-height:1;text-transform:uppercase">${esc(d.favorite.name)}</div><div style="font-size:17px;color:#E3E6EF">je favoriet: ${nl(d.favorite.reps, 0)} keer gedaan</div></div>` : '') + big(d.records, d.records === 1 ? 'record gebroken' : 'records gebroken', VIOLET) },
+      { bg: 'linear-gradient(160deg,#24300A 0%,#0E0B26 70%)', html: (d.weight_delta != null ? big(signed(d.weight_delta), 'kilo dit jaar', ACCENT) : '') + `<div class="row" style="gap:12px">${insignia(d.rank.index, 64)}<div><div style="font-size:15px;color:#E3E6EF">Je eindigt ${d.year} als</div><div class="num" style="font-size:40px;text-transform:uppercase;line-height:1">${d.rank.name}</div></div></div>` + `<div style="font-size:17px;color:#E3E6EF">Op naar ${d.year + 1}.${d.rank.next ? ` Volgende rang: ${d.rank.next.name}, nog ${d.rank.next.left} ${d.rank.next.left === 1 ? 'training' : 'trainingen'}.` : ''}</div>` },
+    ];
+    let i = 0;
+    const el = document.createElement('div');
+    el.className = 'story';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', `Jouw ${d.year}`);
+    document.body.appendChild(el);
+    const draw = () => {
+      el.style.background = slides[i].bg;
+      el.innerHTML = `<div class="story-bars">${slides.map((_, j) => `<span class="${j <= i ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="between"><span class="eyebrow" style="color:var(--ink)">Jouw ${d.year}</span><button class="icon-btn" id="st-close" aria-label="Sluiten">${ICON.close}</button></div>
+        <div class="story-body">${slides[i].html}</div>
+        <button class="btn${i === slides.length - 1 ? '' : ' glass'}" id="st-next">${i === slides.length - 1 ? 'Klaar' : 'Verder'}</button>`;
+      $('#st-close', el).onclick = (e) => { e.stopPropagation(); el.remove(); };
+      $('#st-next', el).onclick = (e) => { e.stopPropagation(); if (i < slides.length - 1) { i++; draw(); } else el.remove(); };
+    };
+    draw();
+  }
+
+  // ---------- testdag ----------
+  async function startTest(test) {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume && audio.resume(); } catch { audio = null; }
+    flow = { test: true, step: 0, values: {}, started: Date.now(), tick: null, raf: null, wake: null, info: test };
+    try { flow.wake = await navigator.wakeLock?.request('screen'); } catch { /* niet ondersteund */ }
+    document.body.classList.add('in-flow');
+    view.classList.add('flow');
+    renderTestStep();
+  }
+  function testTop(i, title, text) {
+    const seg = [0, 1, 2].map((k) => `<div class="${k <= i ? 'on' : ''}"></div>`).join('');
+    return `<header class="row" style="align-items:flex-start"><button class="icon-btn" id="tx" aria-label="Test stoppen">${ICON.close}</button>
+      <div class="grow" style="margin-left:12px"><div class="eyebrow" style="font-size:13px">Testdag · test ${i + 1} van 3</div>
+      <div class="segments" style="grid-template-columns:repeat(3,minmax(0,1fr))">${seg}</div></div></header>
+      <div><h1 class="h1" style="font-size:46px;line-height:.95;margin:6px 0 0">${title}</h1><p class="muted" style="font-size:15px;line-height:1.45;margin:8px 0 0">${text}</p></div>`;
+  }
+  function renderTestStep() {
+    stopTimers();
+    const t = flow.info.tests[flow.step], last = t.last;
+    const fig = `<div class="figure short">${Figures.render(t.key, { still: reduced, label: 'Animatie: ' + t.name })}</div>`;
+    if (t.key === 'plank') {
+      // stopwatch: tel op tot je stopt
+      let start = null, val = flow.values.plank || 0;
+      view.innerHTML = `${testTop(flow.step, 'Plank', 'Op je onderarmen, lichaam in één rechte lijn. Hou vol zo lang het netjes gaat en tik dan op Stop.')}${fig}
+        <section class="card" style="text-align:center;padding:14px"><div class="eyebrow" style="font-size:13px">Tijd${last ? ' · vorige test ' + mmss(last) : ''}</div>
+          <div class="num" id="pv" style="font-size:84px;line-height:1;margin-top:4px">${mono(mmss(val))}</div>
+          <div class="small muted" id="pn" style="margin-top:6px">${last ? `Haal ${mmss(last + 1)} voor een nieuw testrecord` : 'Je eerste test: dit wordt je startpunt'}</div></section>
+        <div class="flow-bottom"><button class="btn big" id="pgo">Start</button></div>`;
+      $('#pgo').onclick = () => {
+        if (!start) {
+          start = Date.now(); beep(880, 120);
+          $('#pgo').textContent = 'Stop';
+          flow.tick = setInterval(() => { val = Math.floor((Date.now() - start) / 1000); $('#pv').innerHTML = mono(mmss(val)); if (last && val === last + 1) beep(1318, 200); }, 200);
+        } else { flow.values.plank = Math.floor((Date.now() - start) / 1000); nextTest(); }
+      };
+    } else {
+      const isSq = t.key === 'squats';
+      let n = flow.values[t.key] || 0, phase = isSq ? 'ready' : 'count';
+      const draw = () => {
+        view.innerHTML = `${testTop(flow.step, isSq ? 'Squats in 1 minuut' : 'Max push-ups', isSq ? 'Tik op Start. Doe in 60 seconden zoveel mogelijk squats en vul daarna je aantal in.' : 'Zoveel mogelijk in één keer, met goede vorm. Stop zodra het niet meer netjes gaat; even pauzeren in de plankhouding mag.')}${fig}
+          ${phase === 'timer' ? `<section class="card" style="text-align:center;padding:14px"><div class="eyebrow" style="font-size:13px">Nog</div><div class="num" id="sqv" style="font-size:84px;line-height:1">${mono('1:00')}</div></section>
+            <div class="flow-bottom"><button class="btn big ghost" id="sqstop">Eerder stoppen</button></div>`
+          : phase === 'ready' ? `<div class="flow-bottom"><button class="btn big" id="sqgo">Start 1 minuut</button></div>`
+          : `<section class="card" style="text-align:center;padding:14px"><div class="eyebrow" style="font-size:13px">Aantal${last ? ' · vorige test ' + last : ''}</div>
+              <div class="counter"><button id="tm" aria-label="Eén minder">${ICON.minus}</button><div class="num" id="tv">${n}</div><button id="tp" aria-label="Eén meer">${ICON.plus}</button></div>
+              <div class="small muted" id="tn" style="margin-top:6px"></div></section>
+            <div class="flow-bottom"><button class="btn big" id="tok">${flow.step === 2 ? 'Klaar · uitslag' : 'Klaar · volgende test'}</button></div>`}`;
+        $('#tx').onclick = () => { if (confirmLeave()) endFlow(); };
+        if (phase === 'count') {
+          const note = () => { $('#tn').textContent = last ? (n > last ? 'Nieuw testrecord!' : `Nog ${last + 1 - n} voor een nieuw testrecord`) : 'Je eerste test: dit wordt je startpunt'; };
+          note();
+          $('#tm').onclick = () => { n = Math.max(0, n - 1); $('#tv').textContent = n; note(); };
+          $('#tp').onclick = () => { n += 1; $('#tv').textContent = n; note(); };
+          guard($('#tok'), () => { flow.values[t.key] = n; nextTest(); });
+        } else if (phase === 'ready') {
+          $('#sqgo').onclick = () => {
+            phase = 'timer'; draw(); beep(880, 120);
+            const end = Date.now() + 60000;
+            flow.tick = setInterval(() => {
+              const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+              const el = $('#sqv'); if (el) el.innerHTML = mono(mmss(left));
+              if (left <= 5 && left > 0 && left !== flow.lastBeep) { flow.lastBeep = left; beep(880, 120); }
+              if (left === 0) { stopTimers(); beep(1318, 600); phase = 'count'; draw(); }
+            }, 200);
+            $('#sqstop').onclick = () => { stopTimers(); phase = 'count'; draw(); };
+          };
+        }
+      };
+      draw();
+      return;
+    }
+    $('#tx').onclick = () => { if (confirmLeave()) endFlow(); };
+  }
+  const confirmLeave = () => confirm('Testdag stoppen? Er wordt niets opgeslagen.');
+  function nextTest() {
+    stopTimers();
+    if (flow.step < 2) { flow.step += 1; renderTestStep(); return; }
+    finishTest();
+  }
+  async function finishTest() {
+    let r;
+    try { r = await api('api/test', Object.assign({ duration_s: Math.round((Date.now() - flow.started) / 1000) }, flow.values)); }
+    catch (e) { toast(e.message); return endFlow(); }
+    const fmt = (k, v) => v == null ? '–' : k === 'plank' ? mmss(v) : String(v);
+    const better = flow.info.tests.filter((t) => r.previous[t.key] != null && r.values[t.key] > r.previous[t.key]).length;
+    const rows = flow.info.tests.map((t) => {
+      const v = r.values[t.key], p = r.previous[t.key];
+      const diff = p == null ? '' : t.key === 'plank' ? (v - p >= 0 ? '+' : '−') + mmss(Math.abs(v - p)) : signed(v - p, 0);
+      const hist = r.history.map((h) => [h.day, h.values[t.key] || 0]).filter((h) => h[1] > 0);
+      return `<div class="item" style="align-items:center"><span class="grow"><span style="display:block;font-weight:600">${esc(t.name)}</span>
+        <span class="num" style="font-size:30px">${fmt(t.key, v)}</span> <span class="small ${p != null && v > p ? 'accent' : 'muted'}" style="font-weight:600">${diff}</span></span>
+        ${hist.length > 1 ? `<span style="width:96px">${lineChart([{ pts: hist, color: ACCENT, width: 2 }], { h: 34 })}</span>` : ''}</div>`;
+    }).join('');
+    const nd = parseDay(r.next);
+    view.innerHTML = `<div style="margin-top:16px"><div class="eyebrow accent" style="font-size:15px;letter-spacing:.2em">Testdag klaar</div>
+        <h1 class="h1" style="font-size:42px;line-height:.95;margin:6px 0 0">${r.previous_day ? (better === 3 ? 'Sterker dan 4 weken geleden' : better ? `${better} van 3 beter` : 'Stabiel gebleven') : 'Je startpunt staat'}</h1>
+        <p class="muted" style="margin:8px 0 0">${r.previous_day ? `Vergeleken met ${shortDate(r.previous_day)}.` : 'Over 4 weken zie je hoeveel sterker je bent geworden.'}</p></div>
+      <section class="card soft" style="padding:10px 18px"><div class="list">${rows}</div></section>
+      ${extrasHtml(r)}
+      <div class="small muted" style="text-align:center">Volgende testdag: ${DAYS[nd.getDay()].toLowerCase()} ${nd.getDate()} ${MONTHS[nd.getMonth()]}</div>
+      <div class="flow-bottom"><button class="btn big glass" id="home">Naar Vandaag</button></div>`;
+    $('#home').onclick = endFlow;
+    beep(988, 200); setTimeout(() => beep(1318, 300), 220);
+  }
+
+  // ---------- afronding: bevordering, records, mijlpalen, uitdaging ----------
+  const MILESTONE_TEXT = { trainings: (v) => `${nl(v, 0)} trainingen`, reps: (v) => `${nl(v, 0)} herhalingen`, streak: (v) => `${v} dagen op rij` };
+  function extrasHtml(s) {
+    let out = '';
+    if (s.promoted) out += `<section class="card promo">${insignia(s.promoted.index, 64)}<div><div class="eyebrow accent">Bevorderd</div>
+      <div class="num" style="font-size:32px;text-transform:uppercase;line-height:1">${esc(s.promoted.name)}</div>
+      <div class="small" style="color:#C9CDDA;margin-top:4px">${s.promoted.points} punten.${s.promoted.next ? ` Volgende rang: ${esc(s.promoted.next.name)} bij ${s.promoted.next.need}.` : ''}</div></div></section>`;
+    if (s.records && s.records.length) out += `<section class="card"><div class="eyebrow">${s.records.length === 1 ? 'Nieuw record' : s.records.length + ' nieuwe records'}</div>
+      ${s.records.map((r) => `<div class="item" style="align-items:center"><span class="grow">${esc(r.name)}</span><span class="num accent" style="font-size:24px">${r.value}${r.kind === 'time' ? ' s' : ''}</span><span class="small muted" style="width:64px">was ${r.was}${r.kind === 'time' ? ' s' : ''}</span></div>`).join('')}</section>`;
+    (s.milestones || []).forEach((m) => {
+      const badge = m.kind === 'reps' && m.value >= 1000 ? (m.value / 1000) + 'K' : m.value;
+      out += `<section class="card row" style="gap:14px"><div class="mbadge">${badge}</div><div><div class="eyebrow">Mijlpaal</div><div class="num" style="font-size:22px;text-transform:uppercase">${MILESTONE_TEXT[m.kind](m.value)}</div></div></section>`;
+    });
+    const c = s.challenge;
+    if (c && c.added) out += `<section class="card soft row" style="gap:12px"><span class="grow"><span class="eyebrow">Uitdaging ${c.month}</span><br>
+      <span class="small">+${nl(c.added, 0)} ${esc(c.label)} vandaag · <b class="accent" style="font-weight:600">${nl(c.done, 0)} / ${nl(c.target, 0)}${c.reached ? ', gehaald!' : ''}</b></span></span>${bigRing(c.done / c.target, ACCENT, '', 48)}</section>`;
+    return out;
+  }
+
+  // ---------- trainingskalender ----------
+  let calMonth = null;
+  async function drawCalendar(box) {
+    calMonth = calMonth || isoDay(new Date()).slice(0, 7);
+    let d;
+    try { d = await api('api/kalender?maand=' + calMonth); } catch (e) { box.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
+    const [y, m] = calMonth.split('-').map(Number);
+    const first = new Date(y, m - 1, 1), daysIn = new Date(y, m, 0).getDate();
+    const lead = (first.getDay() + 6) % 7;
+    const SHORT = { U: 'BOV', L: 'BEN', K: 'CORE', T: 'TEST' };
+    const iso = (n) => `${calMonth}-${String(n).padStart(2, '0')}`;
+    const cells = [];
+    for (let k = 0; k < lead; k++) cells.push('<div class="cal-cell"></div>');
+    for (let n = 1; n <= daysIn; n++) {
+      const key = iso(n), t = d.days[key], col = (lead + n - 1) % 7;
+      const left = t && col > 0 && n > 1 && d.days[iso(n - 1)], right = t && col < 6 && n < daysIn && d.days[iso(n + 1)];
+      const band = left || right ? `<span class="cal-band" style="left:${left ? 0 : '50%'};right:${right ? 0 : '50%'}"></span>` : '';
+      const isToday = key === d.today, plan = d.planned[key];
+      let cls = 'cal-day', sub = '&nbsp;';
+      if (t) { cls += ' done'; sub = SHORT[t.type] || ''; }
+      else if (isToday) { cls += ' today'; sub = plan ? SHORT[plan.type] : ''; }
+      else if (plan) { cls += ' plan'; sub = SHORT[plan.type]; }
+      const label = t ? `${n} ${MONTHS_FULL[m - 1]}: ${t.name || 'training'}, ${t.reps} herhalingen` : plan ? `${n} ${MONTHS_FULL[m - 1]}: gepland ${plan.name}` : `${n} ${MONTHS_FULL[m - 1]}`;
+      const inner = `${band}<span class="${cls}">${n}</span><span class="cal-sub${isToday ? ' accent' : ''}">${sub}</span>`;
+      cells.push(t ? `<button class="cal-cell" data-day="${key}" aria-label="${label}">${inner}</button>` : `<div class="cal-cell" aria-label="${label}">${inner}</div>`);
+    }
+    const tot = d.totals, hrs = `${Math.floor(tot.seconds / 3600)}:${String(Math.round(tot.seconds % 3600 / 60)).padStart(2, '0')}`;
+    const canPrev = d.first && calMonth > d.first.slice(0, 7), canNext = calMonth < isoDay(new Date()).slice(0, 7);
+    box.innerHTML = `<div class="between">
+        <button class="icon-btn" id="cal-prev" aria-label="Vorige maand"${canPrev ? '' : ' disabled'}>${ICON.chevL || '‹'}</button>
+        <div style="text-align:center"><div class="eyebrow" style="font-size:13px">Trainingskalender</div><div class="num" style="font-size:24px;text-transform:uppercase">${esc(d.label)}</div></div>
+        <button class="icon-btn" id="cal-next" aria-label="Volgende maand"${canNext ? '' : ' disabled'}>${ICON.chev}</button></div>
+      <div class="cal-grid cal-head">${['MA', 'DI', 'WO', 'DO', 'VR', 'ZA', 'ZO'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="cal-grid">${cells.join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px">
+        <div class="stat"><div class="num accent">${tot.trainings}</div><div>trainingen</div></div>
+        <div class="stat"><div class="num">${nl(tot.reps, 0)}</div><div>herhalingen</div></div>
+        <div class="stat"><div class="num">${hrs}</div><div>uur getraind</div></div></div>
+      <div class="cal-legend"><span><b class="lg done"></b>getraind</span><span><b class="lg band"></b>reeks</span><span><b class="lg plan"></b>gepland</span></div>
+      <div class="small muted" style="font-size:12px;margin-top:6px">Tik op een dag voor de details van die training.</div>`;
+    const shift = (k) => { const dd = new Date(y, m - 1 + k, 1); calMonth = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}`; drawCalendar(box); };
+    $('#cal-prev', box).onclick = () => canPrev && shift(-1);
+    $('#cal-next', box).onclick = () => canNext && shift(1);
+    box.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => daySheet(b.dataset.day); });
+  }
+  async function daySheet(day) {
+    let d;
+    try { d = await api('api/kalender/dag?datum=' + day); } catch (e) { toast(e.message); return; }
+    const dd = parseDay(day);
+    const html = d.sessions.map((s) => {
+      const t = new Date(s.started);
+      const rows = s.rows.map((r) => `<div class="item" style="align-items:center"><span class="grow">${esc(r.name)}</span>
+        <span class="num" style="font-size:18px">${r.values.map((v) => r.kind === 'time' ? v + ' s' : v).join(' · ')}</span>
+        ${r.record ? '<span class="pill">RECORD</span>' : '<span style="width:58px"></span>'}</div>`).join('');
+      return `<div class="eyebrow" style="margin-top:4px">${DAYS_FULL[dd.getDay()]} ${dd.getDate()} ${MONTHS_FULL[dd.getMonth()]} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</div>
+        <h2 class="h1" style="font-size:32px;margin:2px 0 0">${esc(s.name)}</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px">
+          <div class="stat"><div class="num">${mmss(s.duration_s)}</div><div>minuten</div></div>
+          <div class="stat"><div class="num">${s.reps}</div><div>herhalingen</div></div>
+          <div class="stat"><div class="num${s.records ? ' accent' : ''}">${s.records}</div><div>${s.records === 1 ? 'record' : 'records'}</div></div></div>
+        <div class="list" style="margin-top:10px">${rows}</div>
+        <div class="small muted" style="font-size:12px;margin-top:8px">Niveau ${s.level}</div>`;
+    }).join('<hr style="border:0;border-top:1px solid var(--line-2);margin:14px 0">');
+    const sheet = openSheet(`<div class="between" style="align-items:flex-start"><span></span><button class="icon-btn" data-close aria-label="Sluiten">${ICON.close}</button></div>${html}`);
+    sheet.querySelectorAll('[data-close]').forEach((x) => { x.onclick = closeSheet; });
+  }
+
   // ---------- training-tab ----------
   async function renderTraining() {
     const d = await api('api/training');
@@ -346,11 +641,6 @@
         <span style="flex:1"><span style="display:block">${esc(l.describe)}</span></span>
         ${l.level === d.plan.level ? '<span class="pill">HUIDIG</span>' : ''}
       </button>`).join('');
-    const recent = d.recent.length ? d.recent.map((r) => {
-      const dt = parseDay(r.day);
-      return `<div class="item"><span class="grow">${DAYS[dt.getDay()].toLowerCase()} ${dt.getDate()} ${MONTHS[dt.getMonth()]}<span class="small muted" style="display:block">${esc(r.day_name || 'niveau ' + r.level)}</span></span>
-        <span class="val">${r.reps} herh. · ${mmss(r.duration_s || 0)}</span><span style="width:20px;text-align:right" class="${r.met ? 'accent' : 'muted'}">${r.met ? '✓' : '·'}</span></div>`;
-    }).join('') : '<p class="muted small">Nog geen trainingen.</p>';
 
     const max = Math.max(20, ...d.balance.map((b) => b.sets));
     const balance = d.balance.map((b) => `
@@ -381,7 +671,8 @@
           <div class="list" style="margin-top:6px">${list.map((e) => `<button class="item" data-info="${esc(e.key)}" style="all:unset;box-sizing:border-box;width:100%;display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line-2);cursor:pointer;align-items:center"><span class="grow">${esc(e.name)}${e.jump ? ' <span class="tag jump" style="margin-left:4px">springt</span>' : ''}</span><span class="val">${'●'.repeat(e.level)}${'○'.repeat(5 - e.level)}</span><span class="muted" aria-hidden="true">›</span></button>`).join('')}</div></details>`).join('')}
       </section>
       <section class="card soft"><div class="eyebrow">Niveaus</div><p class="small muted" style="margin:6px 0 4px">Tik om van niveau te wisselen.</p>${levels}</section>
-      <section class="card soft"><div class="eyebrow">Laatste trainingen</div><div class="list" style="margin-top:8px">${recent}</div></section>`;
+      <section class="card" id="cal"><p class="small muted">Laden…</p></section>`;
+    drawCalendar($('#cal'));
     $('#start').onclick = startWorkout;
     const lib = {};
     Object.entries(d.library).forEach(([g, list]) => list.forEach((e) => { lib[e.key] = Object.assign({ group: g }, e); }));
@@ -460,7 +751,7 @@
       <div class="bigring-in">${inner}</div></div>`;
   }
   const gearBtn = () => `<a class="icon-btn" href="#instellingen" aria-label="Instellingen">${ICON.gear}</a>`;
-  const tabHeader = (eyebrow, title) => `<header class="between" style="align-items:flex-start"><div><div class="eyebrow">${eyebrow}</div><h1 class="h1">${title}</h1></div>${gearBtn()}</header>`;
+  const tabHeader = (eyebrow, title, extra = '') => `<header class="between" style="align-items:flex-start"><div><div class="eyebrow">${eyebrow}</div><h1 class="h1">${title}</h1></div><div class="row" style="gap:8px">${extra}${gearBtn()}</div></header>`;
   function cardHead(title, link, href) {
     return `<div class="between" style="min-height:28px"><h2 class="eyebrow" style="margin:0">${title}</h2>${link ? `<a class="link accent" href="${href}" style="padding-right:0">${link} ${ICON.chev}</a>` : ''}</div>`;
   }
@@ -522,6 +813,13 @@
         </div>
       </section>
 
+      <div class="eyebrow" style="margin-top:10px">Doelgewicht</div>
+      <section class="card" style="padding:4px 18px">
+        <div class="field"><label for="goal"><span style="display:block">Doelgewicht</span><span class="small muted">Leeg laten als je geen doel wilt</span></label>
+          <span class="row" style="gap:6px"><input id="goal" class="input" inputmode="decimal" style="width:84px;text-align:right" placeholder="–" value="${d.weight_goal == null ? '' : nl(d.weight_goal)}"><span class="muted">kg</span></span></div>
+        <p class="small muted" style="margin:0 0 14px">Op Vandaag zie je hoeveel je nog te gaan hebt en, op basis van de laatste 8 weken, wanneer je het ongeveer haalt.</p>
+      </section>
+
       <div class="eyebrow" style="margin-top:10px">Metingen</div>
       <section class="card" style="padding:14px 18px">
         <div class="small muted">Eén regel per weging, nieuwste bovenaan. Verberg een foute weging; die telt dan niet meer mee.</div>
@@ -535,6 +833,7 @@
     $('#lv-down').onclick = async () => { await save({ level: d.level - 1 }); renderSettings(); };
     $('#lv-up').onclick = async () => { await save({ level: d.level + 1 }); renderSettings(); };
     $('#rest').onchange = (e) => save({ rest_s: +e.target.value });
+    $('#goal').onchange = (e) => save({ weight_goal: e.target.value.trim() });
     $('#quietb').onchange = (e) => save({ quiet_before: e.target.value });
     $('#rem-on').onchange = (e) => save({ reminder: { enabled: e.target.checked, device: $('#rem-dev').value } });
     $('#rem-time').onchange = (e) => save({ reminder: { time: e.target.value } });
@@ -859,6 +1158,7 @@
         <div class="card" style="padding:12px;text-align:center;border-radius:20px"><div class="num" style="font-size:28px">${s.reps}</div><div class="small muted" style="font-size:12px">herhalingen</div></div>
         <div class="card" style="padding:12px;text-align:center;border-radius:20px"><div class="num ${s.reps_diff > 0 ? 'accent' : ''}" style="font-size:28px">${s.reps_diff == null ? '–' : s.reps_diff === 0 ? '=' : signed(s.reps_diff, 0)}</div><div class="small muted" style="font-size:12px">t.o.v. vorige</div></div>
       </div>
+      ${extrasHtml(s)}
       <section class="card soft" style="padding:14px 18px"><div class="list">${rows}</div></section>
       ${sg ? `<section class="card highlight" id="sugg">
         <div class="num" style="font-size:20px;text-transform:uppercase;letter-spacing:.04em">Klaar voor niveau ${sg.level}?</div>
