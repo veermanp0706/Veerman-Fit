@@ -272,10 +272,12 @@
     const prevLine = w && w.delta_prev != null ? `${signed(w.delta_prev)} kg${f && f.delta_prev != null ? ` en ${signed(f.delta_prev)} %-punt` : ''} sinds vorige meting (${shortDate(w.prev_day)})` : '';
     const seg = `<div class="seg wide" role="group" aria-label="Periode" style="margin-top:14px">${WEIGHT_PERIODS.map(([k, label]) =>
       `<button type="button" data-wp="${k}" aria-pressed="${k === per[0]}" class="${k === per[0] ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+    // doellijn over de hele breedte van de grafiek, ook als de vetlijn verder doorloopt
+    const allDays = w ? [...w.line, ...(f ? f.line : [])].map((p) => p[0]).sort() : [];
     const chart = w && w.line.length > 1 ? `<div style="margin-top:10px">${axisChart({ h: 150, ticks: 3,
         label: `Gewicht${f ? ' (kg, linker as) en vetpercentage (%, rechter as)' : ' in kg'} ${per[2]}, één punt per meting`,
         left: { unit: 'kg', color: ACCENT, lines: [{ pts: w.line, width: 1.5, dots: w.line.length <= 60 ? 3 : 0 },
-          ...(goalW && !goalW.reached ? [{ pts: [[w.line[0][0], goalW.goal], [w.line[w.line.length - 1][0], goalW.goal]], width: 1.2, dash: '4 4', opacity: 0.7 }] : [])] },
+          ...(goalW && !goalW.reached ? [{ pts: [[allDays[0], goalW.goal], [allDays[allDays.length - 1], goalW.goal]], width: 1.2, dash: '4 4', opacity: 0.7 }] : [])] },
         ...(f && f.line.length > 1 ? { right: { unit: '%', color: VIOLET, lines: [{ pts: f.line, width: 1.5, dots: f.line.length <= 60 ? 3 : 0 }] } } : {}) })}</div>`
       : `<p class="small muted" style="margin:12px 0 0">Nog te weinig metingen ${per[2]} voor een grafiek.</p>`;
     const gewicht = !w ? `

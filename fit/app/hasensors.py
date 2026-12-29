@@ -15,6 +15,7 @@ KINDS = ("weight", "bodyfat")
 OUTLIER = 0.25
 INSERT_STATUS = ("INSERT OR IGNORE INTO measurements(type, ts, day, value, source, status, added) "
                  "VALUES(?, ?, ?, ?, ?, ?, ?)")
+INFERRED = "sensor-gelijk"  # gewicht afgeleid: zelfde als de vorige weging
 POLL_S = 300
 BACKFILL_DAYS = 10  # standaard bewaart Home Assistant 10 dagen historie
 
@@ -134,7 +135,45 @@ class SensorSync(threading.Thread):
             if prev_v is not None and abs(prev_v - r[3]) < 0.001 and not (kind == "bodyfat" and self._new_weight_near(r[1])):
                 continue
             out.append(r + (self._status(kind, r[3]), dt.datetime.now().replace(microsecond=0).isoformat()))
-        return self.store.executemany(INSERT_STATUS, out) if out else 0
+        if not out:
+            return 0
+        n = self.store.executemany(INSERT_STATUS, out)
+        for r in out:
+            if kind == "weight":
+                # een echt nieuw gewicht vervangt een afgeleid gewicht rond hetzelfde moment
+                self._drop_inferred_near(r[1])
+            elif kind == "bodyfat":
+                self._infer_weight(r[1], r[2])
+        return n
+
+    def _infer_weight(self, ts, day):
+        """Weegt de weegschaal hetzelfde als de vorige keer, dan verandert de gewichtssensor in Home Assistant niet en
+        komt er geen nieuwe meting binnen. Een nieuw vetpercentage zonder gewicht erbij betekent dus: zelfde gewicht als
+        vorige keer. Dat gewicht slaan we op het moment van de vetmeting op."""
+        if self._new_weight_near(ts):
+            return False
+        prev = self.store.one("SELECT value FROM measurements WHERE type = 'weight' AND ts < ? AND status = 'ok' "
+                              "ORDER BY ts DESC LIMIT 1", (ts,))
+        if not prev:
+            return False
+        self.store.execute(INSERT_STATUS, ("weight", ts, day, prev["value"], INFERRED, "ok",
+                                           dt.datetime.now().replace(microsecond=0).isoformat()))
+        return True
+
+    def _drop_inferred_near(self, ts, hours=2):
+        t = health.parse_date(ts)
+        lo = (t - dt.timedelta(hours=hours)).astimezone(dt.timezone.utc).isoformat()[:19]
+        hi = (t + dt.timedelta(hours=hours)).astimezone(dt.timezone.utc).isoformat()[:19]
+        self.store.execute("DELETE FROM measurements WHERE type = 'weight' AND source = ? AND substr(ts, 1, 19) BETWEEN ? AND ?",
+                           (INFERRED, lo, hi))
+
+    def infer_missing_weights(self):
+        """Eenmalig: vult het gewicht aan bij bestaande vetmetingen zonder gewicht (zelfde gewicht als de keer ervoor)."""
+        n = 0
+        with self.lock:
+            for r in self.store.query("SELECT ts, day FROM measurements WHERE type = 'bodyfat' AND status = 'ok' ORDER BY ts"):
+                n += self._infer_weight(r["ts"], r["day"])
+        return n
 
     def _new_weight_near(self, ts, hours=2):
         t = health.parse_date(ts)

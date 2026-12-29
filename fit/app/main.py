@@ -17,7 +17,7 @@ import program
 from storage import Store
 from training import Training
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 DATA = os.environ.get("DATA_DIR", "/data")
 PORT = int(os.environ.get("PORT", "8100"))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -45,6 +45,9 @@ class App:
         if not self.store.get("dedupe_v1"):   # eenmalig dubbele sensormetingen opruimen (1.0.7)
             self.store.set("dedupe_v1", {"removed": self.sensors.cleanup_duplicates(),
                                          "at": dt.datetime.now().replace(microsecond=0).isoformat()})
+        if not self.store.get("infer_weight_v1"):   # eenmalig gewicht aanvullen bij vetmetingen zonder gewicht (1.1.1)
+            self.store.set("infer_weight_v1", {"added": self.sensors.infer_missing_weights(),
+                                               "at": dt.datetime.now().replace(microsecond=0).isoformat()})
         if self.demo:
             import demo
             demo.seed(self.store)

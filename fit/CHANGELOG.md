@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 – 29 december 2026
+- **Zelfde gewicht als vorige keer telt nu mee:** weeg je precies hetzelfde, dan verandert de gewichtssensor in Home Assistant niet. Een nieuw vetpercentage zonder gewicht erbij krijgt daarom het gewicht van de vorige weging. Gemiste wegingen worden eenmalig aangevuld.
+- **Doellijn** in de gewichtsgrafiek loopt over de hele breedte.
+
 ## 1.1.0 – 29 december 2026
 - **Trainingskalender** op het Training-tabblad (in plaats van "Laatste trainingen"): per maand je trainingsdagen, reeksen en geplande dagen, met maandtotalen. Tik op een dag voor de details en records van die training.
 - **Rangen:** van Rekruut tot Kolonel. Elke training telt, een testdag dubbel. Je rang staat bovenaan Vandaag; tik erop voor alle rangen.
